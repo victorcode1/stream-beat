@@ -14,6 +14,8 @@ export 'flow_player.dart';
 
 late final FlowAudioHandler flowAudioHandler;
 
+const networkAudioExtraKey = 'networkAudio';
+
 Future<FlowAudioHandler> initFlowAudioHandler() async {
   final session = await AudioSession.instance;
   await session.configure(const AudioSessionConfiguration.music());
@@ -78,6 +80,7 @@ class QueuedTrack {
       title: title.isEmpty ? 'StreamBeat' : title,
       artist: artist.isEmpty ? 'StreamBeat' : artist,
       artUri: art == null || art.isEmpty ? null : Uri.parse(art),
+      extras: {networkAudioExtraKey: filePath?.isNotEmpty != true},
       duration: knownDuration != null && knownDuration > Duration.zero
           ? knownDuration
           : null,

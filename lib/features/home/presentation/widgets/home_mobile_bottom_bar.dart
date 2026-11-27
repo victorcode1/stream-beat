@@ -1,3 +1,4 @@
+import 'package:flow_music/features/home/presentation/widgets/slow_playback_notice.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_page_controller.dart';
@@ -38,6 +39,7 @@ class HomeMobileBottomBar extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        const SlowPlaybackNotice(),
         if (showMiniPlayer) const MiniPlayer(),
         FlowBottomNav(
           destinations: [

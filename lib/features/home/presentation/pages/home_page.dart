@@ -1,3 +1,4 @@
+import 'package:flow_music/features/home/presentation/widgets/slow_playback_notice.dart';
 import 'package:flow_music/core/audio/now_playing_provider.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
@@ -124,6 +125,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       ],
                     ),
                   ),
+                  const SlowPlaybackNotice(),
                   if (showMiniPlayer) const MiniPlayer(desktop: true),
                 ],
               ),
