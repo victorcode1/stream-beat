@@ -1,3 +1,4 @@
+import 'package:flow_music/features/home/presentation/widgets/slow_playback_notice.dart';
 import 'package:flow_music/core/theme/player_dark_theme.dart';
 import 'package:flow_music/core/audio/radio_mini_player.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
@@ -74,6 +75,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 ],
               ),
             ),
+            const SlowPlaybackNotice(),
             if (currentPath != '/radio-player') const RadioMiniPlayer(),
           ],
         ),

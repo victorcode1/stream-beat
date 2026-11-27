@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 
 late final FlowAudioHandler flowAudioHandler;
 
+const networkAudioExtraKey = 'networkAudio';
+
 Future<FlowAudioHandler> initFlowAudioHandler() async {
   flowAudioHandler = await AudioService.init(
     builder: FlowAudioHandler.new,
@@ -122,7 +124,13 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       if (canonicalDuration != null && canonicalDuration > Duration.zero) {
         _applyDuration(canonicalDuration, trusted: true);
       }
-      _setMediaItem(id: id, title: title, artist: artist, artUrl: artUrl);
+      _setMediaItem(
+        id: id,
+        title: title,
+        artist: artist,
+        artUrl: artUrl,
+        isNetworkAudio: true,
+      );
       _emitLoadingState();
       await _playRemoteSource(url: url, mimeType: mimeType);
       _isPreparingSource = false;
@@ -149,7 +157,13 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       if (canonicalDuration != null && canonicalDuration > Duration.zero) {
         _applyDuration(canonicalDuration, trusted: true);
       }
-      _setMediaItem(id: id, title: title, artist: artist, artUrl: artUrl);
+      _setMediaItem(
+        id: id,
+        title: title,
+        artist: artist,
+        artUrl: artUrl,
+        isNetworkAudio: false,
+      );
       _emitLoadingState();
       await player
           .play(DeviceFileSource(filePath))
@@ -406,6 +420,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void _setMediaItem({
+    required bool isNetworkAudio,
     required String id,
     required String title,
     required String artist,
@@ -418,6 +433,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
         artist: artist.isEmpty ? 'StreamBeat' : artist,
         artUri: artUrl == null || artUrl.isEmpty ? null : Uri.parse(artUrl),
         duration: _duration == Duration.zero ? null : _duration,
+        extras: {networkAudioExtraKey: isNetworkAudio},
       ),
     );
   }
@@ -432,7 +448,13 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     String? artUrl,
   }) {
     _isPreparingSource = true;
-    _setMediaItem(id: id, title: title, artist: artist, artUrl: artUrl);
+    _setMediaItem(
+      id: id,
+      title: title,
+      artist: artist,
+      artUrl: artUrl,
+      isNetworkAudio: true,
+    );
     _emitLoadingState();
   }
 

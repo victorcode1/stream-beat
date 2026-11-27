@@ -1,3 +1,4 @@
+import 'package:flow_music/features/home/presentation/widgets/slow_playback_notice.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/home/presentation/providers/text_search.dart';
@@ -29,6 +30,7 @@ class HomeMobileBottomBar extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const RespectfulBannerSlot(),
+        const SlowPlaybackNotice(),
         if (currentPath != '/radio-player') const RadioMiniPlayer(),
         FlowBottomNav(
           destinations: [
