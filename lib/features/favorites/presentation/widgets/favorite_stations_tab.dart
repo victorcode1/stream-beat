@@ -27,10 +27,8 @@ class FavoriteStationsTab extends ConsumerWidget {
     return ListenableBuilder(
       listenable: searchController,
       builder: (context, _) {
-        final visible = pageController.filterStations(
-          stations,
-          searchController.text,
-        );
+        final query = searchController.text;
+        final visible = pageController.filterStations(stations, query);
 
         if (visible.isEmpty) {
           return Padding(
@@ -42,7 +40,11 @@ class FavoriteStationsTab extends ConsumerWidget {
             ),
             child: FavoritesEmptyState(
               icon: Icons.radio_rounded,
-              message: LocaleKeys.no_radio_favorites.tr(),
+              message:
+                  (query.trim().isEmpty
+                          ? LocaleKeys.no_radio_favorites
+                          : LocaleKeys.no_results)
+                      .tr(),
               colors: colors,
             ),
           );

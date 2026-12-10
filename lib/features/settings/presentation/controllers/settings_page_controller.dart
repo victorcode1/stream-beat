@@ -1,15 +1,24 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/settings/data/settings_local_data_source.dart';
 import 'package:flow_music/features/settings/presentation/controllers/audio_download_quality_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/auto_close_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
 import 'package:flow_music/features/storage/presentation/controllers/storage_usage_controller.dart';
+import 'package:flow_music/features/storage/presentation/widgets/storage_manager_content.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// Helpers y acciones de presentacion para la pantalla de ajustes.
 class SettingsPageController {
   const SettingsPageController();
+
+  String get autoCloseTitle =>
+      (autoCloseStopsPlaybackOnly
+              ? LocaleKeys.auto_stop_playback
+              : LocaleKeys.auto_close)
+          .tr();
 
   String languageName(String languageCode) {
     return switch (languageCode) {
@@ -66,104 +75,26 @@ class SettingsPageController {
 
   Future<void> showStorageManager(BuildContext context, WidgetRef ref) async {
     ref.invalidate(storageUsageControllerProvider);
+
+    if (useFlowDesktopShell(context)) {
+      final colors = Theme.of(context).colorScheme;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => Dialog(
+          backgroundColor: colors.surfaceBright,
+          surfaceTintColor: Colors.transparent,
+          clipBehavior: Clip.antiAlias,
+          child: const SizedBox(width: 460, child: StorageManagerContent()),
+        ),
+      );
+      return;
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) {
-        return Consumer(
-          builder: (context, ref, _) {
-            final usage = ref.watch(storageUsageControllerProvider);
-            final controller = ref.read(
-              storageUsageControllerProvider.notifier,
-            );
-            final theme = Theme.of(context);
-            return SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                child: usage.when(
-                  loading: () => const SizedBox(
-                    height: 180,
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (_, _) => SizedBox(
-                    height: 180,
-                    child: Center(child: Text(LocaleKeys.error.tr())),
-                  ),
-                  data: (data) => Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        LocaleKeys.storage_manager.tr(),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.download_done_rounded),
-                        title: Text(LocaleKeys.downloaded_files.tr()),
-                        subtitle: Text(
-                          '${data.downloadCount} · ${formatBytes(data.downloadBytes)}',
-                        ),
-                      ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.offline_bolt_rounded),
-                        title: Text(LocaleKeys.offline_library.tr()),
-                        subtitle: Text(
-                          '${data.offlineCount} · ${formatBytes(data.offlineBytes)}',
-                        ),
-                        trailing: TextButton(
-                          onPressed: data.offlineBytes == 0
-                              ? null
-                              : controller.clearOffline,
-                          child: Text(LocaleKeys.clear.tr()),
-                        ),
-                      ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.cached_rounded),
-                        title: Text(LocaleKeys.autoplay_cache.tr()),
-                        subtitle: Text(formatBytes(data.cacheBytes)),
-                        trailing: TextButton(
-                          onPressed: data.cacheBytes == 0
-                              ? null
-                              : controller.clearCache,
-                          child: Text(LocaleKeys.clear.tr()),
-                        ),
-                      ),
-                      const Divider(),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.sd_storage_rounded),
-                        title: Text(LocaleKeys.total_storage.tr()),
-                        subtitle: Text(formatBytes(data.totalBytes)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+      isScrollControlled: true,
+      builder: (context) => const SafeArea(child: StorageManagerContent()),
     );
-  }
-
-  String formatBytes(int bytes) {
-    if (bytes <= 0) return '0 B';
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    var size = bytes.toDouble();
-    var unit = 0;
-    while (size >= 1024 && unit < units.length - 1) {
-      size /= 1024;
-      unit++;
-    }
-    final formatted = size >= 100 || unit == 0
-        ? size.toStringAsFixed(0)
-        : size.toStringAsFixed(1);
-    return '$formatted ${units[unit]}';
   }
 }

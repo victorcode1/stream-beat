@@ -35,6 +35,12 @@ final radioQueueControllerProvider =
     );
 
 class RadioQueueController extends Notifier<RadioQueueState> {
+  int _playbackRequest = 0;
+
+  int beginPlaybackRequest() => ++_playbackRequest;
+
+  bool isCurrentPlaybackRequest(int request) => request == _playbackRequest;
+
   @override
   RadioQueueState build() => RadioQueueState.empty;
 
@@ -86,7 +92,10 @@ class RadioQueueController extends Notifier<RadioQueueState> {
     }
   }
 
-  void clear() => state = RadioQueueState.empty;
+  void clear() {
+    _playbackRequest++;
+    state = RadioQueueState.empty;
+  }
 
   String _idOf(RadioStation station) =>
       station.stationUuid.isEmpty ? station.streamUrl : station.stationUuid;

@@ -5,6 +5,7 @@ import 'package:flow_music/features/youtube_account/data/youtube_library_store.d
 import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_cookie.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_library_parser.dart';
+import 'package:flow_music/features/youtube_account/data/youtube_music_sync.dart';
 import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -53,6 +54,89 @@ class YouTubeLibraryController extends Notifier<List<SavedYouTubePlaylist>> {
     state = List.unmodifiable(playlists);
   }
 
+  /// Pone primero una lista recien creada en la cuenta.
+  Future<void> addPlaylist(SavedYouTubePlaylist saved) {
+    return replaceAll([saved, ...state]);
+  }
+
+  /// Quita de la copia local una cancion de una lista.
+  Future<void> removeTrack(String playlistId, String videoId) {
+    return replaceAll([
+      for (final saved in state)
+        if (saved.playlist.id == playlistId)
+          SavedYouTubePlaylist(
+            playlist: saved.playlist,
+            tracks: [
+              for (final track in saved.tracks)
+                if (track.videoId != videoId) track,
+            ],
+          )
+        else
+          saved,
+    ]);
+  }
+
+  /// Refleja en la copia local el nuevo nombre de una lista.
+  Future<void> renamePlaylist(String playlistId, String title) {
+    return replaceAll([
+      for (final saved in state)
+        if (saved.playlist.id == playlistId)
+          SavedYouTubePlaylist(
+            playlist: YouTubeMusicPlaylist(
+              id: saved.playlist.id,
+              title: title,
+              subtitle: saved.playlist.subtitle,
+              thumbnailUrl: saved.playlist.thumbnailUrl,
+            ),
+            tracks: saved.tracks,
+          )
+        else
+          saved,
+    ]);
+  }
+
+  /// Quita de la copia local una lista borrada en la cuenta.
+  Future<void> removePlaylist(String playlistId) {
+    return replaceAll([
+      for (final saved in state)
+        if (saved.playlist.id != playlistId) saved,
+    ]);
+  }
+
+  /// Refleja en la copia local una cancion agregada en la cuenta.
+  Future<void> addTrack(String playlistId, YouTubeSearchSuggestion song) async {
+    final index = state.indexWhere((saved) => saved.playlist.id == playlistId);
+    if (index == -1) return;
+
+    final saved = state[index];
+    if (saved.tracks.any((track) => track.videoId == song.videoId)) return;
+    final playlists = [...state];
+    playlists[index] = SavedYouTubePlaylist(
+      playlist: saved.playlist,
+      tracks: List.unmodifiable([...saved.tracks, song]),
+    );
+    await replaceAll(playlists);
+  }
+
+  Future<void> removeLikedTrack(String videoId) async {
+    final index = state.indexWhere(
+      (saved) =>
+          saved.playlist.id == youtubeLikedPlaylistId &&
+          saved.tracks.any((song) => song.videoId == videoId),
+    );
+    if (index == -1) return;
+
+    final saved = state[index];
+    final playlists = [...state];
+    playlists[index] = SavedYouTubePlaylist(
+      playlist: saved.playlist,
+      tracks: List.unmodifiable(
+        saved.tracks.where((song) => song.videoId != videoId),
+      ),
+    );
+    await replaceAll(playlists);
+  }
+
   Future<void> clear() async {
     await _store.clear();
     ref.invalidate(youtubeLastSyncProvider);
@@ -78,11 +162,18 @@ class YouTubeLastSyncController extends Notifier<DateTime?> {
   }
 }
 
+/// Artistas a los que la cuenta esta suscrita; vacio sin cuenta.
+final youtubeSubscribedArtistsProvider =
+    FutureProvider<List<YouTubeMusicArtist>>((ref) async {
+      final repository = ref.watch(youtubeMusicAccountRepositoryProvider);
+      if (repository == null) return const [];
+      return repository.fetchSubscribedArtists();
+    });
+
 /// Numero de artistas a los que la cuenta esta suscrita; null sin cuenta.
 final youtubeSubscribedArtistsCountProvider = FutureProvider<int?>((ref) async {
-  final repository = ref.watch(youtubeMusicAccountRepositoryProvider);
-  if (repository == null) return null;
-  return (await repository.fetchSubscribedArtists()).length;
+  if (ref.watch(youtubeMusicAccountRepositoryProvider) == null) return null;
+  return (await ref.watch(youtubeSubscribedArtistsProvider.future)).length;
 });
 
 final youtubeMusicPlaylistTracksProvider =

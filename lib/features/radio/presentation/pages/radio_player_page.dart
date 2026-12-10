@@ -38,9 +38,8 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
     final station = radioQueue.current;
 
     return Scaffold(
-      // La pagina pinta su propio fondo: la portada ocupa la parte de arriba
-      // (tambien detras de la barra de estado) y se funde con la superficie.
-      backgroundColor: colors.surface,
+      // La portada se desvanece sobre el fondo global de StreamBeat.
+      backgroundColor: colors.surface.withValues(alpha: 0.58),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -89,8 +88,36 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
           final subtitle = item?.artist ?? _stationSubtitle(station);
           final artUri = item?.artUri?.toString() ?? station?.artworkUrl ?? '';
 
+          final controls = _Controls(
+            wide: false,
+            hasNext: radioQueue.hasNext,
+            hasPrevious: radioQueue.hasPrevious,
+            onNext: radioQueue.hasNext
+                ? () => playNextRadioStation(context: context, ref: ref)
+                : null,
+            onPrevious: radioQueue.hasPrevious
+                ? () => playPreviousRadioStation(context: context, ref: ref)
+                : null,
+          );
+          final info = _StationInfo(
+            title: title,
+            subtitle: subtitle,
+            colors: colors,
+          );
+
           return LayoutBuilder(
             builder: (context, constraints) {
+              // Escritorio y web: portada cuadrada junto a la informacion, en
+              // vez de estirar un logo pequeno a todo lo ancho.
+              if (constraints.maxWidth >= _wideBreakpoint) {
+                return _WideLayout(
+                  artUri: artUri,
+                  colors: colors,
+                  info: info,
+                  controls: controls.copyWith(wide: true),
+                  constraints: constraints,
+                );
+              }
               final heroHeight = math.min(
                 constraints.maxWidth * 1.1,
                 constraints.maxHeight * 0.62,
@@ -112,49 +139,9 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           const Spacer(),
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.6,
-                            ),
-                          ),
-                          if (subtitle.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: _LiveBadge(colors: colors),
-                          ),
+                          info,
                           const SizedBox(height: 28),
-                          _Controls(
-                            hasNext: radioQueue.hasNext,
-                            hasPrevious: radioQueue.hasPrevious,
-                            onNext: radioQueue.hasNext
-                                ? () => playNextRadioStation(
-                                    context: context,
-                                    ref: ref,
-                                  )
-                                : null,
-                            onPrevious: radioQueue.hasPrevious
-                                ? () => playPreviousRadioStation(
-                                    context: context,
-                                    ref: ref,
-                                  )
-                                : null,
-                          ),
+                          controls,
                           const SizedBox(height: 40),
                         ],
                       ),
@@ -176,6 +163,191 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
       if (station.codec.isNotEmpty) station.codec,
       if (station.bitrate > 0) '${station.bitrate} kbps',
     ].join(' · ');
+  }
+}
+
+const double _wideBreakpoint = 840;
+
+/// Titulo, datos tecnicos y la insignia "En vivo" de la emisora.
+class _StationInfo extends StatelessWidget {
+  const _StationInfo({
+    required this.title,
+    required this.subtitle,
+    required this.colors,
+    this.large = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final ColorScheme colors;
+  final bool large;
+
+  _StationInfo asLarge() => _StationInfo(
+    title: title,
+    subtitle: subtitle,
+    colors: colors,
+    large: true,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final titleStyle = large
+        ? theme.textTheme.displaySmall
+        : theme.textTheme.headlineMedium;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (large) ...[_LiveBadge(colors: colors), const SizedBox(height: 18)],
+        Text(
+          title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: titleStyle?.copyWith(
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.6,
+          ),
+        ),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        if (!large) ...[const SizedBox(height: 16), _LiveBadge(colors: colors)],
+      ],
+    );
+  }
+}
+
+/// Diseno ancho: la portada desenfocada llena el fondo y encima van la
+/// caratula cuadrada y la columna de informacion y controles.
+class _WideLayout extends StatelessWidget {
+  const _WideLayout({
+    required this.artUri,
+    required this.colors,
+    required this.info,
+    required this.controls,
+    required this.constraints,
+  });
+
+  final String artUri;
+  final ColorScheme colors;
+  final _StationInfo info;
+  final _Controls controls;
+  final BoxConstraints constraints;
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = math.min(
+      420.0,
+      math.min(constraints.maxHeight * 0.58, constraints.maxWidth * 0.38),
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (artUri.isNotEmpty)
+          Opacity(
+            opacity: 0.35,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+              child: Image.network(
+                artUri,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              radius: 1.1,
+              colors: [
+                colors.surface.withValues(alpha: 0.1),
+                colors.surface.withValues(alpha: 0.75),
+              ],
+            ),
+          ),
+        ),
+        SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1080),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 48),
+                child: Row(
+                  children: [
+                    _CoverCard(artUri: artUri, colors: colors, size: cover),
+                    const SizedBox(width: 56),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          info.asLarge(),
+                          const SizedBox(height: 36),
+                          controls,
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Caratula cuadrada con sombra; el logo se ve nitido y sin recortes.
+class _CoverCard extends StatelessWidget {
+  const _CoverCard({
+    required this.artUri,
+    required this.colors,
+    required this.size,
+  });
+
+  final String artUri;
+  final ColorScheme colors;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        color: colors.surfaceContainerHigh,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 48,
+            offset: const Offset(0, 20),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: artUri.isEmpty
+          ? _Placeholder(colors: colors)
+          : Image.network(
+              artUri,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+              errorBuilder: (_, _, _) => _Placeholder(colors: colors),
+            ),
+    );
   }
 }
 
@@ -210,8 +382,8 @@ class _HeroArtwork extends StatelessWidget {
                 Colors.black.withValues(alpha: 0.45),
                 Colors.black.withValues(alpha: 0),
                 colors.surface.withValues(alpha: 0),
-                colors.surface.withValues(alpha: 0.85),
-                colors.surface,
+                colors.surface.withValues(alpha: 0.72),
+                colors.surface.withValues(alpha: 0.58),
               ],
             ),
           ),
@@ -315,6 +487,7 @@ class _LiveBadge extends StatelessWidget {
 
 class _Controls extends StatelessWidget {
   const _Controls({
+    required this.wide,
     required this.hasNext,
     required this.hasPrevious,
     required this.onNext,
@@ -326,12 +499,25 @@ class _Controls extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback? onPrevious;
 
+  /// En el diseno ancho los botones van juntos y alineados a la izquierda.
+  final bool wide;
+
+  _Controls copyWith({required bool wide}) => _Controls(
+    wide: wide,
+    hasNext: hasNext,
+    hasPrevious: hasPrevious,
+    onNext: onNext,
+    onPrevious: onPrevious,
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
     return Row(
+      mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      spacing: wide ? 24 : 0,
       children: [
         IconButton(
           iconSize: 40,
@@ -354,45 +540,48 @@ class _Controls extends StatelessWidget {
             final isPlaying =
                 flowAudioHandler.player.state == PlayerState.playing ||
                 (state?.playing ?? false);
-            return GestureDetector(
-              onTap: () {
-                if (isPlaying) {
-                  flowAudioHandler.pause();
-                } else {
-                  flowAudioHandler.play();
-                }
-              },
-              child: Container(
-                width: 76,
-                height: 76,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [colors.primary, colors.secondary],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: colors.primary.withValues(alpha: 0.45),
-                      blurRadius: 22,
-                      offset: const Offset(0, 8),
+            return MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: () {
+                  if (isPlaying) {
+                    flowAudioHandler.pause();
+                  } else {
+                    flowAudioHandler.play();
+                  }
+                },
+                child: Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [colors.primary, colors.secondary],
                     ),
-                  ],
-                ),
-                child: isBuffering
-                    ? Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: colors.onPrimary,
-                        ),
-                      )
-                    : Icon(
-                        isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        color: colors.onPrimary,
-                        size: 40,
+                    boxShadow: [
+                      BoxShadow(
+                        color: colors.primary.withValues(alpha: 0.45),
+                        blurRadius: 22,
+                        offset: const Offset(0, 8),
                       ),
+                    ],
+                  ),
+                  child: isBuffering
+                      ? Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: colors.onPrimary,
+                          ),
+                        )
+                      : Icon(
+                          isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: colors.onPrimary,
+                          size: 40,
+                        ),
+                ),
               ),
             );
           },
@@ -445,7 +634,8 @@ class _FavoriteStationButton extends ConsumerWidget {
                   ? LocaleKeys.added_to_favorites.tr()
                   : LocaleKeys.removed_from_favorites.tr(),
             ),
-            duration: const Duration(seconds: 2),
+            // Aviso breve: confirma el toque sin tapar los controles.
+            duration: const Duration(milliseconds: 1200),
           ),
         );
       },

@@ -3,7 +3,6 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/audio_tools/presentation/controllers/audio_tools_controller.dart';
 import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
 import 'package:flow_music/features/autoplay/presentation/widgets/now_playing_queue_view.dart';
-import 'package:flow_music/features/favorites/presentation/controllers/favorites_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_view_controller.dart';
 import 'package:flow_music/features/library/data/downloaded_audio.dart';
 import 'package:flow_music/features/library/presentation/widgets/downloaded_file_actions.dart';
@@ -13,6 +12,8 @@ import 'package:flow_music/features/search/data/models/youtube_search_suggestion
 import 'package:flow_music/features/sleep_timer/presentation/controllers/sleep_timer_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
 import 'package:flow_music/features/song/presentation/widgets/share_song_sheet.dart';
+import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
+import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_sync_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -67,14 +68,31 @@ class HomeAppBarActionController {
         );
       case HomeAppBarMenuAction.favorite:
         if (item.videoId.isEmpty) return;
-        final added = await ref
-            .read(favoritesControllerProvider.notifier)
-            .toggle(
-              videoId: item.videoId,
-              title: item.title,
-              author: item.author,
-              thumbnailUrl: item.thumbnailUrl,
-            );
+        final bool added;
+        try {
+          added = await ref
+              .read(youtubeMusicSyncControllerProvider.notifier)
+              .toggleFavorite(
+                videoId: item.videoId,
+                title: item.title,
+                author: item.author,
+                thumbnailUrl: item.thumbnailUrl,
+              );
+        } catch (error) {
+          // No se pudo quitar el «Me gusta» en YouTube: sigue como favorita.
+          if (!context.mounted) return;
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(
+                (error is YouTubeMusicSessionExpired
+                        ? LocaleKeys.yt_account_session_expired_hint
+                        : LocaleKeys.remove_synced_favorite_song_failed)
+                    .tr(),
+              ),
+            ),
+          );
+          return;
+        }
         if (!context.mounted) return;
         final messenger = ScaffoldMessenger.maybeOf(context);
         messenger?.hideCurrentSnackBar();
@@ -85,7 +103,8 @@ class HomeAppBarActionController {
                   ? LocaleKeys.added_to_favorites.tr()
                   : LocaleKeys.removed_from_favorites.tr(),
             ),
-            duration: const Duration(seconds: 2),
+            // Aviso breve: confirma el toque sin tapar los controles.
+            duration: const Duration(milliseconds: 1200),
           ),
         );
         return;

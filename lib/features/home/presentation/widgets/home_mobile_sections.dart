@@ -1,3 +1,4 @@
+import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/theme/visual_style.dart';
 import 'package:flow_music/features/history/data/playback_history_entry.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
@@ -249,11 +250,12 @@ class HomeCoverRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final gap = FlowDesktopTheme.horizontalScrollGap;
     return SizedBox(
-      height: size + 54,
+      height: size + 54 + gap,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, gap),
         itemCount: items.length,
         separatorBuilder: (_, _) => const SizedBox(width: 14),
         itemBuilder: (context, index) {

@@ -17,6 +17,7 @@ import 'package:flow_music/features/library/presentation/widgets/library_section
 import 'package:flow_music/features/library/presentation/widgets/library_smart_playlist_actions.dart';
 import 'package:flow_music/features/playlists/data/playlist.dart';
 import 'package:flow_music/features/playlists/presentation/controllers/playlists_controller.dart';
+import 'package:flow_music/features/playlists/presentation/widgets/playlist_actions.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_playlists_controller.dart';
 import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
@@ -66,6 +67,14 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
         builder: (_) => LibraryPlaylistDetailPage(playlistId: playlist.id),
       ),
     );
+  }
+
+  Future<void> _renamePlaylist(Playlist playlist) async {
+    final name = await askNewPlaylistName(context, playlist.name);
+    if (name == null) return;
+    await ref
+        .read(playlistsControllerProvider.notifier)
+        .rename(playlist.id, name);
   }
 
   Future<void> _createPlaylist({DownloadedAudio? firstAudio}) {
@@ -156,6 +165,7 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
           listenable: searchController,
           builder: (context, _) {
             final query = searchController.text;
+            final isFiltering = query.trim().isNotEmpty;
             final visiblePlaylists = LibraryPage.pageController.filterPlaylists(
               playlists,
               query,
@@ -192,7 +202,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   // En escritorio las listas van en cuadricula de cubiertas
                   // (mockup "Biblioteca — escritorio"); en movil siguen siendo
                   // filas, que es lo que cabe a 390px.
-                  if (isDesktop)
+                  if (isDesktop &&
+                      (!isFiltering || visiblePlaylists.isNotEmpty))
                     LibraryPlaylistGrid(
                       playlists: visiblePlaylists,
                       onOpen: _openPlaylist,
@@ -201,7 +212,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   else if (visiblePlaylists.isEmpty)
                     LibraryEmptyCard(
                       icon: Icons.playlist_add_rounded,
-                      message: LocaleKeys.empty_playlists.tr(),
+                      message:
+                          (isFiltering
+                                  ? LocaleKeys.no_results
+                                  : LocaleKeys.empty_playlists)
+                              .tr(),
                       colors: colors,
                     )
                   else
@@ -216,13 +231,14 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                           onDelete: () => ref
                               .read(playlistsControllerProvider.notifier)
                               .delete(playlist.id),
+                          onRename: () => _renamePlaylist(playlist),
                         ),
                       ),
                     ),
                   // Cuenta de YouTube Music: el navegador no deja enviar la
                   // cookie de sesion, asi que en web no se ofrece.
                   if (youtubeAccountAvailable)
-                    const YouTubeMusicLibrarySection(index: 5),
+                    YouTubeMusicLibrarySection(index: 5, query: query),
                   const SizedBox(height: 28),
                   LibrarySectionHeader(
                     title: LocaleKeys.favorite_stations.tr(),
@@ -240,7 +256,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   if (visibleRadioFavorites.isEmpty)
                     LibraryEmptyCard(
                       icon: Icons.radio_rounded,
-                      message: LocaleKeys.no_radio_favorites.tr(),
+                      message:
+                          (isFiltering
+                                  ? LocaleKeys.no_results
+                                  : LocaleKeys.no_radio_favorites)
+                              .tr(),
                       colors: colors,
                     )
                   else
@@ -283,7 +303,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   if (visibleRadioPlaylists.isEmpty)
                     LibraryEmptyCard(
                       icon: Icons.queue_music_rounded,
-                      message: LocaleKeys.empty_radio_playlists.tr(),
+                      message:
+                          (isFiltering
+                                  ? LocaleKeys.no_results
+                                  : LocaleKeys.empty_radio_playlists)
+                              .tr(),
                       colors: colors,
                     )
                   else
@@ -315,7 +339,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   if (visibleOffline.isEmpty)
                     LibraryEmptyCard(
                       icon: Icons.offline_bolt_rounded,
-                      message: LocaleKeys.no_offline_files.tr(),
+                      message:
+                          (isFiltering
+                                  ? LocaleKeys.no_results
+                                  : LocaleKeys.no_offline_files)
+                              .tr(),
                       colors: colors,
                     )
                   else
@@ -338,7 +366,11 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   if (visibleDownloads.isEmpty)
                     LibraryEmptyCard(
                       icon: Icons.folder_off_rounded,
-                      message: LocaleKeys.no_downloaded_files.tr(),
+                      message:
+                          (isFiltering
+                                  ? LocaleKeys.no_results
+                                  : LocaleKeys.no_downloaded_files)
+                              .tr(),
                       colors: colors,
                     )
                   else

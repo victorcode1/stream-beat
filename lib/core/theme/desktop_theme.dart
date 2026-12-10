@@ -1,3 +1,4 @@
+import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
 import 'package:flutter/material.dart';
 
@@ -23,6 +24,10 @@ import 'package:flutter/material.dart';
 /// | texto        | `#ffffff`               | `#101014` |
 /// | secundario   | `rgba(255,255,255,.58)` | `#6b6c75` |
 abstract final class FlowDesktopTheme {
+  /// Espacio bajo las listas horizontales donde corre su barra de
+  /// desplazamiento, para que no tape chips ni tarjetas.
+  static double get horizontalScrollGap => supportsFlowDesktopShell ? 12 : 10;
+
   /// Alto de la barra superior.
   static const double topBarHeight = 60;
 
@@ -51,11 +56,13 @@ abstract final class FlowDesktopTheme {
     // sola: hay que repintarlas a mano o quedan grises sobre el negro azulado.
     // Van un escalon por encima del lienzo para despegarse de el, y opacas,
     // porque flotan sobre contenido arbitrario.
-    final elevated = isDark ? const Color(0xFF16171E) : const Color(0xFFFFFFFF);
+    final elevated = isDark
+        ? base.colorScheme.surfaceContainerHigh
+        : const Color(0xFFFFFFFF);
 
     return base.copyWith(
       colorScheme: colors,
-      scaffoldBackgroundColor: colors.surface,
+      scaffoldBackgroundColor: Colors.transparent,
       canvasColor: colors.surface,
       cardColor: colors.surfaceContainer,
       dividerTheme: DividerThemeData(color: colors.outlineVariant, space: 1),
@@ -89,13 +96,13 @@ abstract final class FlowDesktopTheme {
       ? const Color(0x2EFFFFFF)
       : const Color(0xFFD7D8DD);
 
+  // Las superficies opacas salen del estilo visual elegido en Ajustes (Mola,
+  // Clasico, ...); solo las capas translucidas son propias del escritorio.
   static ColorScheme _darkScheme(ColorScheme base) => base.copyWith(
-    surface: const Color(0xFF0C0D12),
-    surfaceDim: const Color(0xFF080910),
-    surfaceBright: const Color(0xFF16171E),
-    // Rieles (barra superior y sidebar): mas oscuros que el lienzo.
-    surfaceContainerLowest: const Color(0xFF0A0B0F),
-    surfaceContainerLow: const Color(0xFF0E0F15),
+    surfaceContainerLow: Color.alphaBlend(
+      const Color(0x0AFFFFFF),
+      base.surface,
+    ),
     // Panel del diseno: blanco al 4.5% sobre el lienzo.
     surfaceContainer: const Color(0x0CFFFFFF),
     // Pastilla de busqueda y botones de icono: blanco al 7%.
@@ -108,11 +115,6 @@ abstract final class FlowDesktopTheme {
   );
 
   static ColorScheme _lightScheme(ColorScheme base) => base.copyWith(
-    surface: const Color(0xFFF4F5F7),
-    surfaceDim: const Color(0xFFE9EAEE),
-    surfaceBright: const Color(0xFFFFFFFF),
-    surfaceContainerLowest: const Color(0xFFFFFFFF),
-    surfaceContainerLow: const Color(0xFFFBFBFC),
     surfaceContainer: const Color(0xFFFFFFFF),
     surfaceContainerHigh: const Color(0xFFF1F2F5),
     surfaceContainerHighest: const Color(0xFFE9EAEE),

@@ -1,3 +1,4 @@
+import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -5,23 +6,27 @@ import 'dart:math' as math;
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
+import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/home/data/location_service.dart';
 import 'package:flow_music/features/home/presentation/providers/text_search.dart';
 import 'package:flow_music/features/radio/data/models/radio_country.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
+import 'package:flow_music/features/radio/presentation/widgets/radio_country_marker_layer.dart';
 import 'package:flow_music/features/radio/data/repositories/country_catalog_repository.dart';
 import 'package:flow_music/features/radio/data/repositories/radio_browser_repository.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
-import 'package:flow_music/features/radio/presentation/widgets/particles_fly.dart';
+import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
+import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
+import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
+import 'package:flow_music/shared/widgets/particle_sphere.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
-final RegExp _countryCodePattern = RegExp(r'^[A-Z]{2}$');
 const String _naturalEarthMapAsset =
     'assets/maps/ne_110m_admin_0_countries.geojson';
 
@@ -85,17 +90,8 @@ List<LatLng> _decodeGeoJsonRing(dynamic rawRing) {
       .toList(growable: false);
 }
 
-String _countryFlagEmoji(String countryCode) {
-  final normalized = countryCode.trim().toUpperCase();
-  if (!_countryCodePattern.hasMatch(normalized)) return '';
-
-  const regionalIndicatorA = 0x1F1E6;
-  const asciiA = 0x41;
-  return String.fromCharCodes([
-    regionalIndicatorA + normalized.codeUnitAt(0) - asciiA,
-    regionalIndicatorA + normalized.codeUnitAt(1) - asciiA,
-  ]);
-}
+String _stationPlaybackId(RadioStation station) =>
+    station.stationUuid.isEmpty ? station.streamUrl : station.stationUuid;
 
 String _normalizeCountryQuery(String value) {
   const replacements = {
@@ -123,38 +119,50 @@ class RadioMapExplorerPage extends ConsumerStatefulWidget {
 }
 
 class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
-  static const _initialCenter = LatLng(18, -30);
-  static const _initialZoom = 3.55;
-  static const _locationZoom = 5.65;
+  static const _initialCenter = LatLng(19, -64);
+  static const _initialZoom = 3.65;
+  static const _desktopInitialZoom = 3.9;
+  static const _locationZoom = 5.75;
+  static const _desktopLocationZoom = 5.95;
   static const _maxVisibleCountries = 14;
   static const _stationsPerCountry = 30;
-  static const _sheetInitialChildSize = 0.34;
-  static const _sheetMinChildSize = 0.22;
+  // La lista de emisoras arranca escondida (solo asoma su cabecera): se
+  // abre al elegir un pais y se vuelve a esconder al elegir una emisora.
+  static const _sheetInitialChildSize = 0.15;
+  static const _sheetMinChildSize = 0.15;
   static const _sheetMaxChildSize = 0.74;
 
   final RadioBrowserRepository _repository = RadioBrowserRepository();
   final CountryCatalogRepository _countryCatalogRepository =
       CountryCatalogRepository();
   final LocationService _locationService = const LocationService();
+  final _sheetController = DraggableScrollableController();
   final MapController _mapController = MapController();
   late final TextEditingController _searchController;
   final Map<String, List<RadioStation>> _countryStationCache = {};
   final Map<String, Future<List<RadioStation>>> _pendingCountryLoads = {};
 
   StreamSubscription<PlayerState>? _playerStateSubscription;
+  StreamSubscription<Object?>? _mediaItemSubscription;
   Timer? _mapDebounce;
   Timer? _searchDebounce;
+  String _lastSearchText = '';
   int _loadToken = 0;
   String _visibleCountryKey = '';
   String? _playingStationUuid;
   PlayerState _playerState = PlayerState.stopped;
-  bool _isLoadingPlayback = false;
+  String? _loadingStationId;
+  bool _desktopPanelExpanded = false;
   bool _isLoadingStations = true;
   bool _isSearching = false;
   bool _didResolveInitialLocation = false;
   bool _isMapReady = false;
   String? _errorMessage;
   RadioCountry? _selectedCountry;
+
+  /// El usuario movio el mapa o eligio un pais: solo entonces tiene sentido
+  /// el boton «Volver al mundo», que se oculta solo al volver.
+  bool _awayFromWorld = false;
   List<RadioCountry> _visibleCountries = const [];
   List<RadioCountry> _markerCountries = const [];
   List<RadioCountry> _countryCatalog = radioCountries;
@@ -164,7 +172,12 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   void initState() {
     super.initState();
     _searchController = ref.read(searchProvider);
+    _lastSearchText = _searchController.text.trim();
     _playerState = flowAudioHandler.player.state;
+    _playingStationUuid = flowAudioHandler.mediaItem.value?.id;
+    _mediaItemSubscription = flowAudioHandler.mediaItem.listen((item) {
+      if (mounted) setState(() => _playingStationUuid = item?.id);
+    });
     _playerStateSubscription = flowAudioHandler.player.onPlayerStateChanged
         .listen((state) {
           if (mounted) setState(() => _playerState = state);
@@ -178,16 +191,18 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     _mapDebounce?.cancel();
     _searchDebounce?.cancel();
     _playerStateSubscription?.cancel();
+    _mediaItemSubscription?.cancel();
     _searchController.removeListener(_onSearchChanged);
+    _sheetController.dispose();
     _mapController.dispose();
     super.dispose();
   }
 
-  void _onMapReady() {
+  void _onMapReady(double locationZoom) {
     _isMapReady = true;
     final query = _searchController.text.trim();
     if (query.isEmpty) {
-      _moveToInitialLocation();
+      _moveToInitialLocation(locationZoom);
     } else {
       _runSearch(query);
     }
@@ -203,7 +218,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     }
   }
 
-  Future<void> _moveToInitialLocation() async {
+  Future<void> _moveToInitialLocation(double locationZoom) async {
     if (_didResolveInitialLocation) {
       _loadCountriesForCamera(_mapController.camera, force: true);
       return;
@@ -233,7 +248,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     if (location.isResolved) {
       _mapController.move(
         LatLng(location.latitude!, location.longitude!),
-        _locationZoom,
+        locationZoom,
       );
     }
 
@@ -315,6 +330,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   }
 
   void _onPositionChanged(MapCamera camera, bool hasGesture) {
+    if (hasGesture && !_awayFromWorld) setState(() => _awayFromWorld = true);
     if (_searchController.text.trim().isNotEmpty) return;
 
     _mapDebounce?.cancel();
@@ -429,10 +445,17 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   }
 
   void _onSearchChanged() {
-    if (mounted) setState(() {});
+    final query = _searchController.text.trim();
+    if (query == _lastSearchText) return;
+    _lastSearchText = query;
     _searchDebounce?.cancel();
+    _mapDebounce?.cancel();
+    if (!_isMapReady) return;
+
+    // Invalida la respuesta anterior incluso mientras espera el debounce.
+    _loadToken++;
     _searchDebounce = Timer(const Duration(milliseconds: 450), () {
-      _runSearch(_searchController.text);
+      _runSearch(query);
     });
   }
 
@@ -494,16 +517,18 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   Future<void> _selectCountry(
     RadioCountry country, {
     bool moveMap = true,
+    bool keepVisibleCountries = false,
   }) async {
     final token = ++_loadToken;
     if (moveMap) _moveToCountry(country);
 
     setState(() {
       _selectedCountry = country;
+      _awayFromWorld = true;
       _isSearching = false;
       _isLoadingStations = true;
       _errorMessage = null;
-      _visibleCountries = [country];
+      if (!keepVisibleCountries) _visibleCountries = [country];
     });
 
     try {
@@ -512,7 +537,12 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
 
       setState(() {
         _stations = stations;
-        _markerCountries = stations.isEmpty ? const [] : [country];
+        if (!keepVisibleCountries) {
+          _markerCountries = stations.isEmpty ? const [] : [country];
+        } else if (stations.isNotEmpty &&
+            !_markerCountries.any((marker) => marker.code == country.code)) {
+          _markerCountries = [..._markerCountries, country];
+        }
         _isLoadingStations = false;
       });
     } catch (_) {
@@ -528,10 +558,18 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     _mapController.move(LatLng(country.latitude, country.longitude), zoom);
   }
 
-  void _resetWorld() {
+  void _clearCountrySelection() {
+    _searchController.clear();
+    _searchDebounce?.cancel();
+    _mapDebounce?.cancel();
+    unawaited(_loadCountriesForCamera(_mapController.camera, force: true));
+  }
+
+  void _resetWorld(double zoom) {
     _searchController.clear();
     _selectedCountry = null;
-    _mapController.move(_initialCenter, _initialZoom);
+    setState(() => _awayFromWorld = false);
+    _mapController.move(_initialCenter, zoom);
     _loadCountriesForCamera(_mapController.camera, force: true);
   }
 
@@ -563,52 +601,33 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     return findRadioCountryByCode(code);
   }
 
-  Future<void> _toggleStation(RadioStation station) async {
-    final isCurrentStation = station.stationUuid == _playingStationUuid;
-    if (isCurrentStation && _playerState == PlayerState.playing) {
+  Future<void> _toggleStation(List<RadioStation> stations, int index) async {
+    final station = stations[index];
+    final liveId = _stationPlaybackId(station);
+    if (!station.isPlayable || _loadingStationId == liveId) return;
+    if (liveId == _playingStationUuid && _playerState == PlayerState.playing) {
       await flowAudioHandler.pause();
       return;
     }
 
-    if (isCurrentStation && _playerState == PlayerState.paused) {
+    if (liveId == _playingStationUuid && _playerState == PlayerState.paused) {
       await flowAudioHandler.play();
       return;
     }
 
-    await _playStation(station);
-  }
-
-  Future<void> _playStation(RadioStation station) async {
-    if (!station.isPlayable || _isLoadingPlayback) return;
-
-    setState(() {
-      _isLoadingPlayback = true;
-      _playingStationUuid = station.stationUuid;
-    });
-
+    setState(() => _loadingStationId = liveId);
+    _hideStations();
     try {
-      final streamUrl = await _repository.countClickAndResolveUrl(station);
-      final artUrl = await _repository.resolveArtworkUrl(station);
-      await flowAudioHandler.playUrl(
-        url: streamUrl,
-        id: station.stationUuid.isEmpty ? streamUrl : station.stationUuid,
-        title: station.name,
-        artist: [
-          if (station.country.isNotEmpty) station.country,
-          if (station.codec.isNotEmpty) station.codec,
-          if (station.bitrate > 0) '${station.bitrate} kbps',
-        ].join(' · '),
-        artUrl: artUrl,
+      await playRadioStation(
+        context: context,
+        ref: ref,
+        station: station,
+        queue: stations,
+        index: index,
       );
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(LocaleKeys.radio_play_error.tr())),
-        );
-      }
     } finally {
-      if (mounted) {
-        setState(() => _isLoadingPlayback = false);
+      if (mounted && _loadingStationId == liveId) {
+        setState(() => _loadingStationId = null);
       }
     }
   }
@@ -622,7 +641,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
       for (final group in _countryStationCache.values) ...group,
       ...favoriteStations,
     ]) {
-      if (station.stationUuid == id) return station;
+      if (_stationPlaybackId(station) == id) return station;
     }
     return null;
   }
@@ -632,21 +651,17 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final mediaQuery = MediaQuery.of(context);
     final favoriteStations = ref.watch(radioFavoritesControllerProvider);
+    final queuedStation = ref.watch(radioQueueControllerProvider).current;
     final favoritesController = ref.read(
       radioFavoritesControllerProvider.notifier,
     );
-    final reservedSheetHeight = (mediaQuery.size.height * _sheetMinChildSize)
-        .clamp(150.0, 220.0);
-    final sheetBottomInset = mediaQuery.padding.bottom;
-
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            colors.surfaceContainerLowest,
-            colors.surfaceContainerLowest,
+            colors.surfaceContainerLowest.withValues(alpha: 0.14),
+            Colors.transparent,
             colors.primary.withValues(alpha: 0.22),
           ],
           begin: Alignment.topCenter,
@@ -655,159 +670,224 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
       ),
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ParticlesFly(
-                  numberOfParticles: isDark ? 132 : 126,
-                  speedOfParticles: 0.2,
-                  maxParticleSize: isDark ? 1.55 : 1.6,
-                  intensity: isDark ? 1 : 1.45,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0, 0.08),
-                      radius: 1.05,
-                      colors: [
-                        colors.primary.withValues(alpha: isDark ? 0.08 : 0.12),
-                        Colors.transparent,
-                        colors.secondary.withValues(
-                          alpha: isDark ? 0.02 : 0.06,
-                        ),
-                      ],
-                      stops: const [0.0, 0.52, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: reservedSheetHeight + sheetBottomInset,
-              ),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            LocaleKeys.radio_map_explorer.tr(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              color: colors.onSurface,
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final desktop = useFlowDesktopShell(context);
+            final sideBySide = constraints.maxWidth >= (desktop ? 650 : 760);
+            final panelWidth = (constraints.maxWidth * 0.36).clamp(
+              320.0,
+              460.0,
+            );
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0, 0.08),
+                          radius: 1.05,
+                          colors: [
+                            colors.primary.withValues(
+                              alpha: isDark ? 0.08 : 0.12,
                             ),
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: _resetWorld,
-                          icon: const Icon(Icons.public_rounded),
-                          label: Text(LocaleKeys.radio_map_back_world.tr()),
-                          style: TextButton.styleFrom(
-                            foregroundColor: colors.primary,
-                            textStyle: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+                            Colors.transparent,
+                            colors.secondary.withValues(
+                              alpha: isDark ? 0.02 : 0.06,
                             ),
-                          ),
+                          ],
+                          stops: const [0.0, 0.52, 1.0],
                         ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        const SizedBox(height: 4),
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final maxGlobeSize = math
-                                  .min(
-                                    constraints.maxWidth - 24,
-                                    constraints.maxHeight - 8,
-                                  )
-                                  .clamp(0.0, 620.0);
-                              final globeSize = maxGlobeSize >= 260
-                                  ? maxGlobeSize
-                                  : math.max(0.0, maxGlobeSize);
-
-                              return Align(
-                                alignment: Alignment.topCenter,
-                                child: SizedBox.square(
-                                  dimension: globeSize,
-                                  child: _GlobeMap(
-                                    mapController: _mapController,
-                                    markers: _buildMarkers(context),
-                                    onMapReady: _onMapReady,
-                                    onPositionChanged: _onPositionChanged,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: _StationsSheet(
-                stations: _stationsForSheet,
-                visibleCountries: _visibleCountries,
-                selectedCountry: _selectedCountry,
-                title: _sheetTitle,
-                activeStation: _activeStation(favoriteStations),
-                favoriteStations: favoriteStations,
-                isLoading: _isLoadingStations,
-                errorMessage: _errorMessage,
-                isSearching: _isSearching,
-                initialChildSize: _sheetInitialChildSize,
-                minChildSize: _sheetMinChildSize,
-                maxChildSize: _sheetMaxChildSize,
-                onRetry: () =>
-                    _loadCountriesForCamera(_mapController.camera, force: true),
-                playingStationUuid: _playingStationUuid,
-                playerState: _playerState,
-                isLoadingPlayback: _isLoadingPlayback,
-                onStationTap: _toggleStation,
-                onFavoriteToggle: (station) async {
-                  final added = await favoritesController.toggle(station);
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        added
-                            ? LocaleKeys.radio_favorite_added.tr()
-                            : LocaleKeys.radio_favorite_removed.tr(),
                       ),
                     ),
-                  );
-                },
-                onAddToPlaylist: (station) => showAddToRadioPlaylistFlow(
-                  context: context,
-                  ref: ref,
-                  station: station,
+                  ),
                 ),
-                onCountrySelected: (country) =>
-                    _selectCountry(country, moveMap: false),
-              ),
-            ),
-          ],
+                _buildMap(context, wide: sideBySide),
+                Positioned(
+                  left: sideBySide ? null : 0,
+                  right: sideBySide ? 16 : 0,
+                  width: sideBySide ? panelWidth : null,
+                  // En escritorio el panel arranca justo bajo el titulo y
+                  // aprovecha casi toda la altura disponible.
+                  top: sideBySide ? 72 : 0,
+                  bottom: sideBySide ? 12 : 0,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: _StationsSheet(
+                      stations: _stationsForSheet,
+                      visibleCountries: _visibleCountries,
+                      selectedCountry: _selectedCountry,
+                      title: _sheetTitle,
+                      activeStation:
+                          queuedStation != null &&
+                              _stationPlaybackId(queuedStation) ==
+                                  _playingStationUuid
+                          ? queuedStation
+                          : _activeStation(favoriteStations),
+                      favoriteStations: favoriteStations,
+                      isLoading: _isLoadingStations,
+                      errorMessage: _errorMessage,
+                      isSearching: _isSearching,
+                      sheetController: sideBySide ? null : _sheetController,
+                      collapsed: sideBySide && !_desktopPanelExpanded,
+                      onDesktopToggle: () => setState(() {
+                        _desktopPanelExpanded = !_desktopPanelExpanded;
+                      }),
+                      initialChildSize: _sheetInitialChildSize,
+                      minChildSize: _sheetMinChildSize,
+                      maxChildSize: _sheetMaxChildSize,
+                      onRetry: () => _loadCountriesForCamera(
+                        _mapController.camera,
+                        force: true,
+                      ),
+                      playingStationUuid: _playingStationUuid,
+                      playerState: _playerState,
+                      loadingStationId: _loadingStationId,
+                      onStationTap: _toggleStation,
+                      onFavoriteToggle: (station) async {
+                        final added = await favoritesController.toggle(station);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              added
+                                  ? LocaleKeys.radio_favorite_added.tr()
+                                  : LocaleKeys.radio_favorite_removed.tr(),
+                            ),
+                          ),
+                        );
+                      },
+                      onAddToPlaylist: (station) => showAddToRadioPlaylistFlow(
+                        context: context,
+                        ref: ref,
+                        station: station,
+                      ),
+                      onCountrySelected: _openCountry,
+                      onClearCountry: _clearCountrySelection,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
+    );
+  }
+
+  Widget _buildMap(BuildContext context, {required bool wide}) {
+    final theme = Theme.of(context);
+    final largerGlobe = wide || useFlowDesktopShell(context);
+    final initialZoom = largerGlobe ? _desktopInitialZoom : _initialZoom;
+    final locationZoom = largerGlobe ? _desktopLocationZoom : _locationZoom;
+    final resetLabel = LocaleKeys.radio_map_back_world.tr();
+    final VoidCallback? resetWorld = _isMapReady
+        ? () => _resetWorld(initialZoom)
+        : null;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 12, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  LocaleKeys.radio_map_explorer.tr(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              // Conserva su hueco para que el titulo no salte al aparecer.
+              IgnorePointer(
+                ignoring: !_awayFromWorld,
+                child: AnimatedOpacity(
+                  opacity: _awayFromWorld ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: wide
+                      ? TextButton.icon(
+                          onPressed: resetWorld,
+                          icon: const Icon(Icons.public_rounded),
+                          label: Text(resetLabel),
+                        )
+                      : IconButton(
+                          onPressed: resetWorld,
+                          icon: const Icon(Icons.public_rounded),
+                          tooltip: resetLabel,
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final size = math
+                  .min(constraints.maxWidth - 24, constraints.maxHeight - 16)
+                  .clamp(0.0, largerGlobe ? 720.0 : 620.0);
+
+              return Center(
+                child: SizedBox.square(
+                  dimension: size,
+                  // Las particulas de la esfera se convierten en el planeta.
+                  child: PlanetMorphAnchor(
+                    delay: ref.read(particleSphereEnabledProvider)
+                        ? const Duration(milliseconds: 650)
+                        : Duration.zero,
+                    child: _GlobeMap(
+                      mapController: _mapController,
+                      markers: _buildMarkers(),
+                      onCountrySelected: _openCountry,
+                      initialZoom: initialZoom,
+                      onMapReady: () => _onMapReady(locationZoom),
+                      onPositionChanged: _onPositionChanged,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Esconde la lista de emisoras (en movil la baja hasta su cabecera).
+  void _hideStations() {
+    if (_desktopPanelExpanded) setState(() => _desktopPanelExpanded = false);
+    if (_sheetController.isAttached &&
+        _sheetController.size > _sheetMinChildSize) {
+      unawaited(
+        _sheetController.animateTo(
+          _sheetMinChildSize,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  void _openCountry(RadioCountry country) {
+    _mapDebounce?.cancel();
+    setState(() => _desktopPanelExpanded = true);
+    const countrySheetSize = 0.56;
+    if (_sheetController.isAttached &&
+        _sheetController.size < countrySheetSize) {
+      unawaited(
+        _sheetController.animateTo(
+          countrySheetSize,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+    unawaited(
+      _selectCountry(country, moveMap: false, keepVisibleCountries: true),
     );
   }
 
@@ -819,13 +899,10 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
 
   String get _sheetTitle {
     final selected = _selectedCountry;
-    if (selected != null) {
-      return '${LocaleKeys.radio_map_available.tr()} · ${selected.name}';
-    }
-    return LocaleKeys.radio_map_available.tr();
+    return selected?.name ?? LocaleKeys.radio_map_available.tr();
   }
 
-  List<Marker> _buildMarkers(BuildContext context) {
+  List<RadioCountryPin> _buildMarkers() {
     return _markerCountries
         .map((country) {
           final stations =
@@ -836,20 +913,14 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
           final count = stations.length;
           if (count == 0) return null;
 
-          return Marker(
+          return RadioCountryPin(
             point: _markerPoint(country, stations),
-            width: 108,
-            height: 58,
-            alignment: Alignment.center,
-            child: _CountryMarker(
-              country: country,
-              stationCount: count,
-              isSelected: _selectedCountry?.code == country.code,
-              onTap: () => _selectCountry(country, moveMap: false),
-            ),
+            country: country,
+            stationCount: count,
+            selected: _selectedCountry?.code == country.code,
           );
         })
-        .whereType<Marker>()
+        .whereType<RadioCountryPin>()
         .toList(growable: false);
   }
 
@@ -874,12 +945,16 @@ class _GlobeMap extends StatefulWidget {
   const _GlobeMap({
     required this.mapController,
     required this.markers,
+    required this.onCountrySelected,
+    required this.initialZoom,
     required this.onMapReady,
     required this.onPositionChanged,
   });
 
   final MapController mapController;
-  final List<Marker> markers;
+  final List<RadioCountryPin> markers;
+  final ValueChanged<RadioCountry> onCountrySelected;
+  final double initialZoom;
   final VoidCallback onMapReady;
   final void Function(MapCamera camera, bool hasGesture) onPositionChanged;
 
@@ -945,7 +1020,7 @@ class _GlobeMapState extends State<_GlobeMap> {
                     mapController: widget.mapController,
                     options: MapOptions(
                       initialCenter: _RadioMapExplorerPageState._initialCenter,
-                      initialZoom: _RadioMapExplorerPageState._initialZoom,
+                      initialZoom: widget.initialZoom,
                       minZoom: 2,
                       maxZoom: 12,
                       backgroundColor: mapBackground,
@@ -983,7 +1058,10 @@ class _GlobeMapState extends State<_GlobeMap> {
                           );
                         },
                       ),
-                      MarkerLayer(markers: widget.markers),
+                      RadioCountryMarkerLayer(
+                        pins: widget.markers,
+                        onSelected: widget.onCountrySelected,
+                      ),
                     ],
                   ),
                   const Positioned(
@@ -1055,180 +1133,12 @@ class _GlobeMapState extends State<_GlobeMap> {
                       ),
                     ),
                   ),
-                  Center(
-                    child: IgnorePointer(
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: colors.primary.withValues(alpha: 0.72),
-                            width: 2,
-                          ),
-                          color: Colors.black.withValues(alpha: 0.28),
-                        ),
-                        child: Center(
-                          child: Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: colors.primary,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: colors.primary.withValues(alpha: 0.9),
-                                  blurRadius: 14,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _VisibleCountriesBar extends StatelessWidget {
-  const _VisibleCountriesBar({
-    required this.countries,
-    required this.selectedCountry,
-    required this.onSelected,
-  });
-
-  final List<RadioCountry> countries;
-  final RadioCountry? selectedCountry;
-  final ValueChanged<RadioCountry> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    if (countries.isEmpty) return const SizedBox.shrink();
-
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: countries
-            .map((country) {
-              final selected = selectedCountry?.code == country.code;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterChip(
-                  selected: selected,
-                  showCheckmark: false,
-                  avatar: Text(_countryFlagEmoji(country.code)),
-                  label: Text(
-                    country.name,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: selected ? colors.onPrimary : colors.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  labelPadding: const EdgeInsets.only(right: 4),
-                  side: BorderSide(
-                    color: selected ? colors.primary : colors.outlineVariant,
-                  ),
-                  backgroundColor: colors.surfaceContainerLowest.withValues(
-                    alpha: 0.96,
-                  ),
-                  selectedColor: colors.primary,
-                  onSelected: (_) => onSelected(country),
-                ),
-              );
-            })
-            .toList(growable: false),
-      ),
-    );
-  }
-}
-
-class _CountryMarker extends StatelessWidget {
-  const _CountryMarker({
-    required this.country,
-    required this.stationCount,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final RadioCountry country;
-  final int stationCount;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final extras = theme.extension<FlowThemeExtras>();
-
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          gradient: isSelected ? extras?.primaryGradient : null,
-          color: isSelected ? null : colors.surface.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? colors.primary : colors.outlineVariant,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 12,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _countryFlagEmoji(country.code),
-              style: const TextStyle(fontSize: 18),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                country.code,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: isSelected ? colors.onPrimary : colors.onSurface,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: (isSelected ? colors.onPrimary : colors.primary)
-                    .withValues(alpha: isSelected ? 0.22 : 0.16),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '$stationCount',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: isSelected ? colors.onPrimary : colors.primary,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -1436,17 +1346,21 @@ class _StationsSheet extends StatefulWidget {
     required this.isLoading,
     required this.errorMessage,
     required this.isSearching,
+    required this.sheetController,
+    required this.collapsed,
+    required this.onDesktopToggle,
     required this.initialChildSize,
     required this.minChildSize,
     required this.maxChildSize,
     required this.onRetry,
     required this.playingStationUuid,
     required this.playerState,
-    required this.isLoadingPlayback,
+    required this.loadingStationId,
     required this.onStationTap,
     required this.onFavoriteToggle,
     required this.onAddToPlaylist,
     required this.onCountrySelected,
+    required this.onClearCountry,
   });
 
   final List<RadioStation> stations;
@@ -1458,17 +1372,21 @@ class _StationsSheet extends StatefulWidget {
   final bool isLoading;
   final String? errorMessage;
   final bool isSearching;
+  final DraggableScrollableController? sheetController;
+  final bool collapsed;
+  final VoidCallback onDesktopToggle;
   final double initialChildSize;
   final double minChildSize;
   final double maxChildSize;
   final VoidCallback onRetry;
   final String? playingStationUuid;
   final PlayerState playerState;
-  final bool isLoadingPlayback;
-  final ValueChanged<RadioStation> onStationTap;
+  final String? loadingStationId;
+  final void Function(List<RadioStation> stations, int index) onStationTap;
   final ValueChanged<RadioStation> onFavoriteToggle;
   final ValueChanged<RadioStation> onAddToPlaylist;
   final ValueChanged<RadioCountry> onCountrySelected;
+  final VoidCallback onClearCountry;
 
   @override
   State<_StationsSheet> createState() => _StationsSheetState();
@@ -1478,187 +1396,392 @@ class _StationsSheetState extends State<_StationsSheet> {
   _QuickStationFilter? _quickFilter;
   _RegionFilter? _regionFilter;
 
+  final _desktopScroll = ScrollController();
+  ScrollController? _panelScroll;
+  bool _showFilters = false;
+  bool _showDiscovery = false;
+
+  @override
+  void didUpdateWidget(covariant _StationsSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedCountry?.code == widget.selectedCountry?.code) return;
+
+    _quickFilter = null;
+    _regionFilter = null;
+    _showFilters = false;
+    _showDiscovery = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final scroll = _panelScroll;
+      if (mounted && scroll != null && scroll.hasClients) scroll.jumpTo(0);
+    });
+  }
+
+  @override
+  void dispose() {
+    _desktopScroll.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final filteredStations = _filteredStations;
+    final controller = widget.sheetController;
+    if (controller == null) {
+      if (widget.collapsed) return _buildCollapsedPanel(context);
+      return _buildPanel(context, _desktopScroll);
+    }
 
     return DraggableScrollableSheet(
+      controller: controller,
       initialChildSize: widget.initialChildSize,
       minChildSize: widget.minChildSize,
       maxChildSize: widget.maxChildSize,
       expand: false,
       snap: true,
-      builder: (context, scrollController) {
-        return Material(
-          color: colors.surface,
-          elevation: 0,
-          shadowColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: colors.outlineVariant)),
+      // Un punto intermedio entre escondida y abierta del todo.
+      snapSizes: [(widget.minChildSize + widget.maxChildSize) / 2],
+      builder: _buildPanel,
+    );
+  }
+
+  Widget _buildCollapsedPanel(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final count = _filteredStations.length;
+
+    return Material(
+      color: colors.surface.withValues(alpha: 0.78),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: widget.onDesktopToggle,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              const Icon(Icons.radio_rounded),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              if (!widget.isLoading && widget.errorMessage == null)
+                Text(LocaleKeys.stations_count.tr(args: ['$count'])),
+              const SizedBox(width: 8),
+              const Icon(Icons.keyboard_arrow_up_rounded),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPanel(BuildContext context, ScrollController scrollController) {
+    _panelScroll = scrollController;
+    final colors = Theme.of(context).colorScheme;
+    final stations = _filteredStations;
+    final mobile = widget.sheetController != null;
+
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: colors.surface.withValues(alpha: mobile ? 0.88 : 0.72),
+        shape: RoundedRectangleBorder(
+          borderRadius: mobile
+              ? const BorderRadius.vertical(top: Radius.circular(22))
+              : BorderRadius.circular(22),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: CustomScrollView(
+          controller: scrollController,
+          slivers: [
+            PinnedHeaderSliver(
+              child: ColoredBox(
+                color: colors.surface.withValues(alpha: 0.90),
+                child: _buildPanelTitle(context, stations.length),
+              ),
             ),
-            child: CustomScrollView(
-              controller: scrollController,
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 42,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: colors.outlineVariant,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
+            SliverToBoxAdapter(child: _buildPanelHeader(context)),
+            if (widget.errorMessage case final message?)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _MapMessage(
+                  icon: Icons.wifi_off_rounded,
+                  message: message,
+                  actionLabel: LocaleKeys.radio_map_retry.tr(),
+                  onAction: widget.onRetry,
+                ),
+              )
+            else if (!widget.isLoading && stations.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _MapMessage(
+                  icon: Icons.radio_rounded,
+                  message: widget.isSearching || _hasFilters
+                      ? LocaleKeys.no_radio_results.tr()
+                      : LocaleKeys.radio_map_empty.tr(),
+                ),
+              )
+            else if (!widget.isLoading)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+                sliver: SliverList.separated(
+                  itemCount: stations.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) =>
+                      _buildStation(stations, index),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool get _hasFilters => _quickFilter != null || _regionFilter != null;
+
+  Widget _buildPanelTitle(BuildContext context, int count) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final sheetController = widget.sheetController;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (sheetController != null)
+            Center(
+              child: Container(
+                width: 32,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.outlineVariant,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (!widget.isLoading && widget.errorMessage == null)
+                        Text(
+                          LocaleKeys.stations_count.tr(args: ['$count']),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                widget.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            if (filteredStations.isNotEmpty)
-                              Text(
-                                '${filteredStations.length}',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (widget.activeStation != null) ...[
-                          const SizedBox(height: 14),
-                          _NowPlayingStationCard(
-                            station: widget.activeStation!,
-                            isPlaying:
-                                widget.playerState == PlayerState.playing,
-                            isLoading:
-                                widget.isLoadingPlayback &&
-                                widget.activeStation!.stationUuid ==
-                                    widget.playingStationUuid,
-                            onTap: () =>
-                                widget.onStationTap(widget.activeStation!),
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        _QuickFiltersBar(
-                          selectedFilter: _quickFilter,
-                          onSelected: (filter) {
-                            setState(() {
-                              _quickFilter = _quickFilter == filter
-                                  ? null
-                                  : filter;
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        _RegionFiltersBar(
-                          selectedFilter: _regionFilter,
-                          onSelected: (filter) {
-                            setState(() {
-                              _regionFilter = _regionFilter == filter
-                                  ? null
-                                  : filter;
-                            });
-                          },
-                        ),
-                        if (widget.visibleCountries.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          _VisibleCountriesBar(
-                            countries: widget.visibleCountries,
-                            selectedCountry: widget.selectedCountry,
-                            onSelected: widget.onCountrySelected,
-                          ),
-                        ],
-                        if (!widget.isLoading &&
-                            widget.errorMessage == null &&
-                            widget.stations.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          _DiscoverySections(
-                            stations: widget.stations,
-                            favoriteStations: widget.favoriteStations,
-                            onStationTap: widget.onStationTap,
-                          ),
-                        ],
-                        if (widget.isLoading) ...[
-                          const SizedBox(height: 12),
-                          _StatusChip(label: LocaleKeys.radio_map_loading.tr()),
-                        ],
-                      ],
-                    ),
+                    ],
                   ),
                 ),
-                if (widget.errorMessage != null)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _MapMessage(
-                      icon: Icons.wifi_off_rounded,
-                      message: widget.errorMessage!,
-                      actionLabel: LocaleKeys.radio_map_retry.tr(),
-                      onAction: widget.onRetry,
-                    ),
-                  )
-                else if (!widget.isLoading && filteredStations.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _MapMessage(
-                      icon: Icons.radio_rounded,
-                      message: widget.isSearching
-                          ? LocaleKeys.no_radio_results.tr()
-                          : LocaleKeys.radio_map_empty.tr(),
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    sliver: SliverList.separated(
-                      itemCount: filteredStations.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final station = filteredStations[index];
-                        final isActive =
-                            station.stationUuid == widget.playingStationUuid;
-                        return _MapStationTile(
-                          station: station,
-                          isActive: isActive,
-                          isPlaying:
-                              isActive &&
-                              widget.playerState == PlayerState.playing,
-                          isLoading:
-                              widget.isLoadingPlayback &&
-                              station.stationUuid == widget.playingStationUuid,
-                          isFavorite: _isFavorite(station),
-                          onTap: () => widget.onStationTap(station),
-                          onFavoriteToggle: () =>
-                              widget.onFavoriteToggle(station),
-                          onAddToPlaylist: () =>
-                              widget.onAddToPlaylist(station),
+              ),
+              if (sheetController == null)
+                IconButton(
+                  onPressed: widget.onDesktopToggle,
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                  tooltip: LocaleKeys.radio_map_collapse_stations.tr(),
+                )
+              else
+                ListenableBuilder(
+                  listenable: sheetController,
+                  builder: (context, _) {
+                    final isExpanded =
+                        sheetController.isAttached &&
+                        sheetController.size > widget.initialChildSize + 0.04;
+                    return IconButton(
+                      tooltip:
+                          (isExpanded
+                                  ? LocaleKeys.radio_map_collapse_stations
+                                  : LocaleKeys.radio_map_expand_stations)
+                              .tr(),
+                      icon: Icon(
+                        isExpanded
+                            ? Icons.keyboard_arrow_down_rounded
+                            : Icons.keyboard_arrow_up_rounded,
+                      ),
+                      onPressed: () {
+                        if (!sheetController.isAttached) return;
+                        unawaited(
+                          sheetController.animateTo(
+                            isExpanded
+                                ? widget.minChildSize
+                                : widget.maxChildSize,
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                          ),
                         );
                       },
-                    ),
-                  ),
-              ],
-            ),
+                    );
+                  },
+                ),
+            ],
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPanelHeader(BuildContext context) {
+    final active = widget.activeStation;
+    final showDiscoveryAction =
+        !widget.isLoading &&
+        widget.errorMessage == null &&
+        widget.stations.isNotEmpty &&
+        !_hasFilters &&
+        !widget.isSearching;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (widget.visibleCountries.isNotEmpty) _buildCountryMenu(),
+              FilterChip(
+                avatar: const Icon(Icons.tune_rounded, size: 16),
+                label: Text(LocaleKeys.radio_map_filters.tr()),
+                selected: _showFilters || _hasFilters,
+                showCheckmark: false,
+                onSelected: (_) => setState(() {
+                  _showFilters = !_showFilters;
+                  _showDiscovery = false;
+                }),
+              ),
+              if (showDiscoveryAction)
+                FilterChip(
+                  label: Text(LocaleKeys.explore_genres.tr()),
+                  selected: _showDiscovery,
+                  showCheckmark: false,
+                  onSelected: (value) => setState(() {
+                    _showDiscovery = value;
+                    _showFilters = false;
+                  }),
+                ),
+            ],
+          ),
+          if (_showFilters) ...[
+            _QuickFiltersBar(
+              selectedFilter: _quickFilter,
+              onSelected: (filter) => setState(() {
+                _quickFilter = _quickFilter == filter ? null : filter;
+              }),
+            ),
+            const SizedBox(height: 8),
+            _RegionFiltersBar(
+              selectedFilter: _regionFilter,
+              onSelected: (filter) => setState(() {
+                _regionFilter = _regionFilter == filter ? null : filter;
+              }),
+            ),
+          ],
+          if (_showDiscovery && showDiscoveryAction)
+            _DiscoverySections(
+              stations: widget.stations,
+              favoriteStations: widget.favoriteStations,
+              onStationTap: widget.onStationTap,
+            ),
+          if (active != null) ...[
+            const SizedBox(height: 8),
+            _NowPlayingStationCard(
+              station: active,
+              isPlaying: widget.playerState == PlayerState.playing,
+              isLoading: widget.loadingStationId == _stationPlaybackId(active),
+              onTap: () {
+                final queue = _filteredStations;
+                final index = queue.indexOf(active);
+                if (index >= 0) {
+                  widget.onStationTap(queue, index);
+                } else {
+                  widget.onStationTap([active], 0);
+                }
+              },
+            ),
+          ],
+          if (widget.isLoading) ...[
+            const SizedBox(height: 8),
+            _StatusChip(label: LocaleKeys.radio_map_loading.tr()),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCountryMenu() {
+    final label = LocaleKeys.radio_map_choose_country.tr();
+    final countries = widget.visibleCountries;
+    final colors = Theme.of(context).colorScheme;
+    return PopupMenuButton<String>(
+      tooltip: label,
+      color: colors.surfaceBright,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      position: PopupMenuPosition.under,
+      onSelected: (code) {
+        if (code.isEmpty) {
+          widget.onClearCountry();
+          return;
+        }
+        widget.onCountrySelected(
+          countries.firstWhere((country) => country.code == code),
         );
       },
+      itemBuilder: (context) => [
+        if (widget.selectedCountry != null)
+          PopupMenuItem(
+            value: '',
+            child: Text(LocaleKeys.radio_map_all_countries.tr()),
+          ),
+        for (final country in countries)
+          PopupMenuItem(
+            value: country.code,
+            child: RadioCountryMenuLabel(
+              country: country,
+              selected: country.code == widget.selectedCountry?.code,
+            ),
+          ),
+      ],
+      child: Chip(
+        avatar: const Icon(Icons.public_rounded, size: 16),
+        label: Text(label),
+      ),
+    );
+  }
+
+  Widget _buildStation(List<RadioStation> stations, int index) {
+    final station = stations[index];
+    final id = _stationPlaybackId(station);
+    final isActive = id == widget.playingStationUuid;
+    return _MapStationTile(
+      station: station,
+      isActive: isActive,
+      isPlaying: isActive && widget.playerState == PlayerState.playing,
+      isLoading: id == widget.loadingStationId,
+      isFavorite: _isFavorite(station),
+      onTap: () => widget.onStationTap(stations, index),
+      onFavoriteToggle: () => widget.onFavoriteToggle(station),
+      onAddToPlaylist: () => widget.onAddToPlaylist(station),
     );
   }
 
@@ -1805,6 +1928,7 @@ class _QuickFiltersBar extends StatelessWidget {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.only(bottom: FlowDesktopTheme.horizontalScrollGap),
       child: Row(
         children: _QuickStationFilter.values
             .map((filter) {
@@ -1868,6 +1992,9 @@ class _RegionFiltersBar extends StatelessWidget {
         const SizedBox(height: 8),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.only(
+            bottom: FlowDesktopTheme.horizontalScrollGap,
+          ),
           child: Row(
             children: _RegionFilter.values
                 .map((filter) {
@@ -2017,7 +2144,7 @@ class _DiscoverySections extends StatelessWidget {
 
   final List<RadioStation> stations;
   final List<RadioStation> favoriteStations;
-  final ValueChanged<RadioStation> onStationTap;
+  final void Function(List<RadioStation> stations, int index) onStationTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2056,7 +2183,7 @@ class _DiscoveryStationRail extends StatelessWidget {
 
   final String title;
   final List<RadioStation> stations;
-  final ValueChanged<RadioStation> onStationTap;
+  final void Function(List<RadioStation> stations, int index) onStationTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2087,16 +2214,19 @@ class _DiscoveryStationRail extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 128,
+          height: 128 + FlowDesktopTheme.horizontalScrollGap,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.only(
+              bottom: FlowDesktopTheme.horizontalScrollGap,
+            ),
             itemCount: stations.length,
             separatorBuilder: (_, _) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
               final station = stations[index];
               return _DiscoveryStationCard(
                 station: station,
-                onTap: () => onStationTap(station),
+                onTap: () => onStationTap(stations, index),
               );
             },
           ),
@@ -2221,13 +2351,13 @@ class _MapStationTile extends StatelessWidget {
                   : extras?.subtleStroke ?? colors.outlineVariant,
             ),
           ),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
           child: Row(
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
                 child: SizedBox.square(
-                  dimension: 52,
+                  dimension: 42,
                   child: station.artworkUrl.isEmpty
                       ? _RadioArtwork(colors: colors)
                       : Image.network(
@@ -2238,34 +2368,26 @@ class _MapStationTile extends StatelessWidget {
                         ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            station.name.isEmpty
-                                ? LocaleKeys.radio.tr()
-                                : station.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _LiveBadge(isActive: isPlaying),
-                      ],
+                    Text(
+                      station.name.isEmpty
+                          ? LocaleKeys.radio.tr()
+                          : station.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 5),
                     Row(
                       children: [
-                        Text(_countryFlagEmoji(station.countryCode)),
+                        Text(radioCountryFlag(station.countryCode)),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
@@ -2280,53 +2402,38 @@ class _MapStationTile extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 7),
-                    Row(
-                      children: [
-                        _TinyMetaChip(
-                          icon: Icons.podcasts_rounded,
-                          label: isPlaying
-                              ? LocaleKeys.playing.tr()
-                              : 'En vivo',
-                        ),
-                        if (station.votes > 0) ...[
-                          const SizedBox(width: 6),
-                          _TinyMetaChip(
-                            icon: Icons.thumb_up_alt_rounded,
-                            label: '${station.votes}',
-                          ),
+                    if (isPlaying ||
+                        station.votes > 0 ||
+                        station.clickCount > 0) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          if (isPlaying)
+                            _TinyMetaChip(
+                              icon: Icons.podcasts_rounded,
+                              label: LocaleKeys.playing.tr(),
+                            )
+                          else ...[
+                            if (station.votes > 0)
+                              _TinyMetaChip(
+                                icon: Icons.thumb_up_alt_rounded,
+                                label: '${station.votes}',
+                              ),
+                            if (station.votes > 0 && station.clickCount > 0)
+                              const SizedBox(width: 4),
+                            if (station.clickCount > 0)
+                              _TinyMetaChip(
+                                icon: Icons.trending_up_rounded,
+                                label: '${station.clickCount}',
+                              ),
+                          ],
                         ],
-                        if (station.clickCount > 0) ...[
-                          const SizedBox(width: 6),
-                          _TinyMetaChip(
-                            icon: Icons.trending_up_rounded,
-                            label: '${station.clickCount}',
-                          ),
-                        ],
-                      ],
-                    ),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              IconButton(
-                onPressed: onFavoriteToggle,
-                icon: Icon(
-                  isFavorite
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                ),
-                tooltip: isFavorite
-                    ? LocaleKeys.remove_from_favorites.tr()
-                    : LocaleKeys.add_to_favorites.tr(),
-                color: isFavorite ? colors.primary : colors.onSurfaceVariant,
-              ),
-              IconButton(
-                onPressed: onAddToPlaylist,
-                icon: const Icon(Icons.playlist_add_rounded),
-                tooltip: LocaleKeys.add_to_radio_playlist.tr(),
-                color: colors.onSurfaceVariant,
-              ),
+              const SizedBox(width: 4),
               IconButton.filled(
                 onPressed: onTap,
                 icon: isLoading
@@ -2343,6 +2450,28 @@ class _MapStationTile extends StatelessWidget {
                     ? LocaleKeys.pause.tr()
                     : LocaleKeys.play.tr(),
               ),
+              PopupMenuButton<_StationAction>(
+                icon: const Icon(Icons.more_vert_rounded),
+                onSelected: (action) => switch (action) {
+                  _StationAction.favorite => onFavoriteToggle(),
+                  _StationAction.playlist => onAddToPlaylist(),
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: _StationAction.favorite,
+                    child: Text(
+                      (isFavorite
+                              ? LocaleKeys.remove_from_favorites
+                              : LocaleKeys.add_to_favorites)
+                          .tr(),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: _StationAction.playlist,
+                    child: Text(LocaleKeys.add_to_radio_playlist.tr()),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -2351,33 +2480,7 @@ class _MapStationTile extends StatelessWidget {
   }
 }
 
-class _LiveBadge extends StatelessWidget {
-  const _LiveBadge({required this.isActive});
-
-  final bool isActive;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: (isActive ? colors.primary : colors.surfaceContainerHighest)
-            .withValues(alpha: isActive ? 0.18 : 0.92),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        isActive ? LocaleKeys.playing.tr() : 'En vivo',
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: isActive ? colors.primary : colors.onSurfaceVariant,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
-  }
-}
+enum _StationAction { favorite, playlist }
 
 class _TinyMetaChip extends StatelessWidget {
   const _TinyMetaChip({required this.icon, required this.label});
@@ -2394,7 +2497,7 @@ class _TinyMetaChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
         decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest.withValues(alpha: 0.78),
+          color: colors.onSurface.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(

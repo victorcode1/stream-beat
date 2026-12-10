@@ -39,7 +39,10 @@ class FavoritesDesktopHero extends StatelessWidget {
               // 150deg en CSS: arranca arriba-izquierda y cae a la derecha.
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [colors.primary, colors.surface.withValues(alpha: 0.2)],
+              colors: [
+                colors.primary.withValues(alpha: 0.76),
+                colors.surface.withValues(alpha: 0.2),
+              ],
             ),
           ),
           padding: const EdgeInsets.fromLTRB(40, 0, 40, 28),

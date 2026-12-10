@@ -1,3 +1,4 @@
+import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/library/presentation/controllers/library_page_controller.dart';
@@ -12,6 +13,7 @@ class LibrarySmartPlaylistActions extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.only(bottom: FlowDesktopTheme.horizontalScrollGap),
       child: Row(
         children: [
           ActionChip(

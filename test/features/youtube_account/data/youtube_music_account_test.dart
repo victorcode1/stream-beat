@@ -382,6 +382,18 @@ void main() {
           'navigationEndpoint': {
             'browseEndpoint': {'browseId': id},
           },
+          'flexColumns': [
+            {
+              'musicResponsiveListItemFlexColumnRenderer': {
+                'text': _text('Artista $id'),
+              },
+            },
+            {
+              'musicResponsiveListItemFlexColumnRenderer': {
+                'text': _text('1 M suscriptores'),
+              },
+            },
+          ],
         },
       };
       final page = parser.parseSubscribedArtists({
@@ -398,7 +410,9 @@ void main() {
         },
       });
 
-      expect(page.items, ['UCuno', 'UCdos']);
+      expect(page.items.map((artist) => artist.id), ['UCuno', 'UCdos']);
+      expect(page.items.first.name, 'Artista UCuno');
+      expect(page.items.first.subtitle, '1 M suscriptores');
       expect(page.continuation, 'artists-2');
     });
 
@@ -597,6 +611,129 @@ void main() {
         YouTubeMusicAccountRepository(cookie, client: client).fetchPlaylists(),
         throwsA(isA<YouTubeMusicSessionExpired>()),
       );
+    });
+
+    test('deletePlaylist borra la lista propia en la cuenta', () async {
+      final calls = <String>[];
+      final client = MockClient((request) async {
+        calls.add(request.url.path);
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['playlistId'], 'PL123');
+        return http.Response(
+          jsonEncode({'responseContext': _loggedIn('1')}),
+          200,
+        );
+      });
+
+      await YouTubeMusicAccountRepository(
+        cookie,
+        client: client,
+      ).deletePlaylist('PL123');
+
+      expect(calls, ['/youtubei/v1/playlist/delete']);
+    });
+
+    test('deletePlaylist quita de la biblioteca una lista ajena', () async {
+      final calls = <String>[];
+      final client = MockClient((request) async {
+        calls.add(request.url.path);
+        if (request.url.path.endsWith('playlist/delete')) {
+          return http.Response('', 400);
+        }
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['target'], {'playlistId': 'PLajena'});
+        return http.Response(
+          jsonEncode({'responseContext': _loggedIn('1')}),
+          200,
+        );
+      });
+
+      await YouTubeMusicAccountRepository(
+        cookie,
+        client: client,
+      ).deletePlaylist('PLajena');
+
+      expect(calls, [
+        '/youtubei/v1/playlist/delete',
+        '/youtubei/v1/like/removelike',
+      ]);
+    });
+
+    test('renamePlaylist envia el nuevo nombre', () async {
+      late Map<String, dynamic> sent;
+      final client = MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'responseContext': _loggedIn('1'),
+            'status': 'STATUS_SUCCEEDED',
+          }),
+          200,
+        );
+      });
+
+      await YouTubeMusicAccountRepository(
+        cookie,
+        client: client,
+      ).renamePlaylist('PL123', 'Nueva');
+
+      expect(sent['playlistId'], 'PL123');
+      expect(sent['actions'], [
+        {'action': 'ACTION_SET_PLAYLIST_NAME', 'playlistName': 'Nueva'},
+      ]);
+    });
+
+    test('removeFromPlaylist quita la entrada por su setVideoId', () async {
+      Map<String, dynamic>? edit;
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        if (request.url.path.endsWith('/browse')) {
+          expect(body['browseId'], 'VLPL123');
+          return http.Response(
+            jsonEncode({
+              'responseContext': _loggedIn('1'),
+              'contents': {
+                'musicPlaylistShelfRenderer': {
+                  'contents': [
+                    for (final (video, entry) in [('a1', 'S1'), ('b2', 'S2')])
+                      {
+                        'musicResponsiveListItemRenderer': {
+                          'playlistItemData': {
+                            'videoId': video,
+                            'playlistSetVideoId': entry,
+                          },
+                        },
+                      },
+                  ],
+                },
+              },
+            }),
+            200,
+          );
+        }
+        edit = body;
+        return http.Response(
+          jsonEncode({
+            'responseContext': _loggedIn('1'),
+            'status': 'STATUS_SUCCEEDED',
+          }),
+          200,
+        );
+      });
+
+      await YouTubeMusicAccountRepository(
+        cookie,
+        client: client,
+      ).removeFromPlaylist('PL123', 'b2');
+
+      expect(edit?['playlistId'], 'PL123');
+      expect(edit?['actions'], [
+        {
+          'action': 'ACTION_REMOVE_VIDEO',
+          'removedVideoId': 'b2',
+          'setVideoId': 'S2',
+        },
+      ]);
     });
   });
 }

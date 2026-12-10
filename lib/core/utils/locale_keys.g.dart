@@ -3,6 +3,12 @@
 // ignore_for_file: constant_identifier_names
 
 abstract class LocaleKeys {
+  static const voice_search = 'voice_search';
+  static const voice_search_preparing = 'voice_search_preparing';
+  static const voice_search_listening = 'voice_search_listening';
+  static const voice_search_finishing = 'voice_search_finishing';
+  static const voice_search_no_speech = 'voice_search_no_speech';
+  static const voice_search_unavailable = 'voice_search_unavailable';
   static const hello = 'hello';
   static const welcome = 'welcome';
   static const play = 'play';
@@ -13,6 +19,8 @@ abstract class LocaleKeys {
   static const search = 'search';
   static const search_music = 'search_music';
   static const search_music_label = 'search_music_label';
+  static const search_favorites = 'search_favorites';
+  static const search_library = 'search_library';
   static const clear = 'clear';
   static const open = 'open';
   static const back = 'back';
@@ -99,6 +107,9 @@ abstract class LocaleKeys {
   static const source = 'source';
   static const volume = 'volume';
   static const normalize_volume = 'normalize_volume';
+  static const auto_close = 'auto_close';
+  static const auto_close_subtitle = 'auto_close_subtitle';
+  static const auto_stop_playback = 'auto_stop_playback';
   static const smooth_transitions = 'smooth_transitions';
   static const smooth_transitions_subtitle = 'smooth_transitions_subtitle';
   static const audio_tools = 'audio_tools';
@@ -167,6 +178,11 @@ abstract class LocaleKeys {
   static const radio_map_error = 'radio_map_error';
   static const radio_map_retry = 'radio_map_retry';
   static const radio_map_back_world = 'radio_map_back_world';
+  static const radio_map_choose_country = 'radio_map_choose_country';
+  static const radio_map_all_countries = 'radio_map_all_countries';
+  static const radio_map_filters = 'radio_map_filters';
+  static const radio_map_expand_stations = 'radio_map_expand_stations';
+  static const radio_map_collapse_stations = 'radio_map_collapse_stations';
   static const theme_mode = 'theme_mode';
   static const theme_mode_light = 'theme_mode_light';
   static const theme_mode_dark = 'theme_mode_dark';
@@ -205,6 +221,12 @@ abstract class LocaleKeys {
   static const remove_from_favorites = 'remove_from_favorites';
   static const added_to_favorites = 'added_to_favorites';
   static const removed_from_favorites = 'removed_from_favorites';
+  static const confirm_remove_favorite_song = 'confirm_remove_favorite_song';
+  static const confirm_remove_synced_favorite_song =
+      'confirm_remove_synced_favorite_song';
+  static const remove_favorite_song_failed = 'remove_favorite_song_failed';
+  static const remove_synced_favorite_song_failed =
+      'remove_synced_favorite_song_failed';
   static const no_favorites = 'no_favorites';
   static const autoplay_queue = 'autoplay_queue';
   static const autoplay_queue_subtitle = 'autoplay_queue_subtitle';
@@ -310,4 +332,18 @@ abstract class LocaleKeys {
       'yt_account_disconnect_confirm_title';
   static const yt_account_disconnect_confirm_body =
       'yt_account_disconnect_confirm_body';
+  static const yt_playlist_add_error = 'yt_playlist_add_error';
+  static const yt_playlist_delete_title = 'yt_playlist_delete_title';
+  static const rename_playlist = 'rename_playlist';
+  static const particle_background = 'particle_background';
+  static const particle_background_subtitle = 'particle_background_subtitle';
+  static const remove_from_playlist = 'remove_from_playlist';
+  static const removed_from_playlist = 'removed_from_playlist';
+  static const yt_playlist_remove_track_error =
+      'yt_playlist_remove_track_error';
+  static const playlist_renamed = 'playlist_renamed';
+  static const yt_playlist_rename_error = 'yt_playlist_rename_error';
+  static const yt_playlist_delete_body = 'yt_playlist_delete_body';
+  static const yt_playlist_deleted = 'yt_playlist_deleted';
+  static const yt_playlist_delete_error = 'yt_playlist_delete_error';
 }

@@ -1,3 +1,4 @@
+import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
@@ -123,7 +124,7 @@ class HomeSuggestions extends ConsumerWidget {
             case _HomeCategoryKind.forYou:
               ref.read(homeSuggestionsProvider.notifier).refresh();
             case _HomeCategoryKind.radio:
-              context.go('/radio');
+              context.go('/radio-map');
             case _HomeCategoryKind.genre:
               viewCtr.showListSearch(category.searchQuery);
           }
@@ -142,7 +143,7 @@ class HomeSuggestions extends ConsumerWidget {
           onTap: onSuggestionTap,
           onHistoryTap: (entry) {
             if (entry.kind == PlaybackHistoryKind.radio) {
-              context.go('/radio');
+              context.go('/radio-map');
               return;
             }
             final suggestions = history
@@ -217,11 +218,12 @@ class _CategoryChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final categories = _homeCategories();
 
+    final gap = FlowDesktopTheme.horizontalScrollGap;
     return SizedBox(
-      height: 38,
+      height: 38 + gap,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.zero,
+        padding: EdgeInsets.only(bottom: gap),
         itemCount: categories.length,
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (context, index) {
@@ -471,10 +473,10 @@ class _WebSuggestionsGrid extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(child: _WebGreeting(userName: userName)),
-                      TextButton.icon(
+                      IconButton(
                         onPressed: onRefresh,
+                        tooltip: LocaleKeys.refresh.tr(),
                         icon: const Icon(Icons.refresh_rounded, size: 20),
-                        label: Text(LocaleKeys.retry.tr()),
                       ),
                     ],
                   ),

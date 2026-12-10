@@ -10,18 +10,29 @@ class RadioBrowserRepository {
 
   static const _serverDiscoveryUrl =
       'https://all.api.radio-browser.info/json/servers';
-  static const _fallbackBaseUrl = 'https://de1.api.radio-browser.info';
+
+  /// Espejos publicos conocidos. Radio Browser es comunitario y sus
+  /// servidores caen por separado (503/502), asi que se prueban en orden.
+  static const _knownHosts = [
+    'fi1.api.radio-browser.info',
+    'de1.api.radio-browser.info',
+    'de2.api.radio-browser.info',
+    'nl1.api.radio-browser.info',
+    'at1.api.radio-browser.info',
+  ];
+  static const _discoveryTimeout = Duration(seconds: 4);
+  static const _requestTimeout = Duration(seconds: 8);
 
   final http.Client _client;
-  String? _baseUrl;
+  List<String>? _hosts;
+  int _hostIndex = 0;
 
   Future<List<RadioStation>> topStations({int limit = 30}) async {
-    final uri = await _uri('/json/stations/topclick/$limit', {
+    return _getStations('/json/stations/topclick/$limit', {
       'hidebroken': 'true',
       'order': 'clickcount',
       'reverse': 'true',
     });
-    return _getStations(uri);
   }
 
   Future<List<RadioStation>> searchStations({
@@ -30,7 +41,7 @@ class RadioBrowserRepository {
     String countryCode = '',
     int limit = 30,
   }) async {
-    final uri = await _uri('/json/stations/search', {
+    return _getStations('/json/stations/search', {
       if (name.trim().isNotEmpty) 'name': name.trim(),
       if (tag.trim().isNotEmpty) 'tag': tag.trim(),
       if (countryCode.trim().isNotEmpty)
@@ -40,16 +51,14 @@ class RadioBrowserRepository {
       'reverse': 'true',
       'limit': '$limit',
     });
-    return _getStations(uri);
   }
 
   Future<List<RadioTag>> topTags({int limit = 16}) async {
-    final uri = await _uri('/json/tags', {
+    final data = await _getList('/json/tags', {
       'order': 'stationcount',
       'reverse': 'true',
       'limit': '$limit',
     });
-    final data = await _getList(uri);
     return data
         .map(RadioTag.fromJson)
         .where((tag) => tag.name.isNotEmpty)
@@ -59,12 +68,8 @@ class RadioBrowserRepository {
   Future<String> countClickAndResolveUrl(RadioStation station) async {
     if (station.stationUuid.isEmpty) return station.streamUrl;
 
-    final uri = await _uri('/json/url/${station.stationUuid}');
     try {
-      final response = await _client.get(uri, headers: _headers);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        return station.streamUrl;
-      }
+      final response = await _get('/json/url/${station.stationUuid}');
 
       final data = jsonDecode(response.body);
       if (data is Map<String, dynamic>) {
@@ -108,22 +113,22 @@ class RadioBrowserRepository {
     return null;
   }
 
-  Future<List<RadioStation>> _getStations(Uri uri) async {
-    final data = await _getList(uri);
+  Future<List<RadioStation>> _getStations(
+    String path,
+    Map<String, String> queryParameters,
+  ) async {
+    final data = await _getList(path, queryParameters);
     return data
         .map(RadioStation.fromJson)
         .where((station) => station.isPlayable)
         .toList();
   }
 
-  Future<List<Map<String, dynamic>>> _getList(Uri uri) async {
-    final response = await _client.get(uri, headers: _headers);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw RadioBrowserException(
-        'Radio Browser request failed with ${response.statusCode}',
-      );
-    }
-
+  Future<List<Map<String, dynamic>>> _getList(
+    String path, [
+    Map<String, String>? queryParameters,
+  ]) async {
+    final response = await _get(path, queryParameters);
     final data = jsonDecode(response.body);
     if (data is! List) {
       throw const RadioBrowserException('Radio Browser returned invalid data');
@@ -132,39 +137,60 @@ class RadioBrowserRepository {
     return data.whereType<Map<String, dynamic>>().toList();
   }
 
-  Future<Uri> _uri(String path, [Map<String, String>? queryParameters]) async {
-    final baseUrl = await _resolveBaseUrl();
-    return Uri.parse('$baseUrl$path').replace(queryParameters: queryParameters);
+  /// Hace la peticion en el espejo activo y, si falla (caido, 5xx o sin
+  /// respuesta), pasa al siguiente y lo recuerda para las proximas.
+  Future<http.Response> _get(
+    String path, [
+    Map<String, String>? queryParameters,
+  ]) async {
+    final hosts = await _resolveHosts();
+    Object? lastError;
+    for (var attempt = 0; attempt < hosts.length; attempt++) {
+      final index = (_hostIndex + attempt) % hosts.length;
+      final uri = Uri.https(hosts[index], path, queryParameters);
+      try {
+        final response = await _client
+            .get(uri, headers: _headers)
+            .timeout(_requestTimeout);
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          _hostIndex = index;
+          return response;
+        }
+        lastError = RadioBrowserException(
+          'Radio Browser request failed with ${response.statusCode}',
+        );
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (lastError is RadioBrowserException) throw lastError;
+    throw RadioBrowserException('Radio Browser unreachable: $lastError');
   }
 
-  Future<String> _resolveBaseUrl() async {
-    final cached = _baseUrl;
+  Future<List<String>> _resolveHosts() async {
+    final cached = _hosts;
     if (cached != null) return cached;
 
+    final discovered = <String>[];
     try {
-      final response = await _client.get(
-        Uri.parse(_serverDiscoveryUrl),
-        headers: _headers,
-      );
+      final response = await _client
+          .get(Uri.parse(_serverDiscoveryUrl), headers: _headers)
+          .timeout(_discoveryTimeout);
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final data = jsonDecode(response.body);
-        if (data is List && data.isNotEmpty) {
+        if (data is List) {
           for (final item in data) {
             if (item is! Map<String, dynamic>) continue;
             final host = item['name'] as String?;
-            if (host != null && host.isNotEmpty) {
-              _baseUrl = 'https://$host';
-              return _baseUrl!;
-            }
+            if (host != null && host.isNotEmpty) discovered.add(host);
           }
         }
       }
     } catch (_) {
-      // Fall back to a known public mirror.
+      // Sin descubrimiento: bastan los espejos conocidos.
     }
 
-    _baseUrl = _fallbackBaseUrl;
-    return _baseUrl!;
+    return _hosts = {...discovered, ..._knownHosts}.toList();
   }
 
   Map<String, String> get _headers => const {

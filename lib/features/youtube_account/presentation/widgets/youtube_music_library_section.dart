@@ -6,6 +6,7 @@ import 'package:flow_music/features/youtube_account/presentation/controllers/you
 import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_sync_controller.dart';
 import 'package:flow_music/features/youtube_account/presentation/pages/youtube_music_playlist_page.dart';
 import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_sync_action.dart';
+import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_playlist_actions.dart';
 import 'package:flow_music/shared/widgets/song_row.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -14,10 +15,15 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// el dispositivo. Conectar y desconectar viven en el avatar de la barra
 /// superior; aqui solo aparece con una cuenta conectada.
 class YouTubeMusicLibrarySection extends ConsumerWidget {
-  const YouTubeMusicLibrarySection({super.key, required this.index});
+  const YouTubeMusicLibrarySection({
+    super.key,
+    required this.index,
+    this.query = '',
+  });
 
   /// Posicion de la seccion en la Biblioteca (elige el color del encabezado).
   final int index;
+  final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,6 +31,14 @@ class YouTubeMusicLibrarySection extends ConsumerWidget {
     if (!connected) return const SizedBox.shrink();
 
     final playlists = ref.watch(youtubeLibraryProvider);
+    final filter = query.trim().toLowerCase();
+    final visiblePlaylists = filter.isEmpty
+        ? playlists
+        : playlists.where((saved) {
+            final playlist = saved.playlist;
+            return playlist.title.toLowerCase().contains(filter) ||
+                playlist.subtitle.toLowerCase().contains(filter);
+          });
     final syncing = ref.watch(youtubeMusicSyncControllerProvider);
     final colors = Theme.of(context).colorScheme;
 
@@ -47,10 +61,12 @@ class YouTubeMusicLibrarySection extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 8),
-        if (playlists.isEmpty)
+        if (filter.isEmpty && playlists.isEmpty)
           _SyncCard(syncing: syncing)
+        else if (visiblePlaylists.isEmpty)
+          Text(LocaleKeys.no_results.tr())
         else
-          for (final saved in playlists)
+          for (final saved in visiblePlaylists)
             SongRow(
               title: saved.playlist.title,
               subtitle: saved.playlist.subtitle,
@@ -61,6 +77,13 @@ class YouTubeMusicLibrarySection extends ConsumerWidget {
                 color: colors.onSurfaceVariant,
               ),
               onTap: () => _open(context, saved),
+              onLongPress: canDeleteYouTubePlaylist(saved.playlist.id)
+                  ? () => showYouTubePlaylistOptions(
+                      context: context,
+                      ref: ref,
+                      playlist: saved.playlist,
+                    )
+                  : null,
             ),
       ],
     );

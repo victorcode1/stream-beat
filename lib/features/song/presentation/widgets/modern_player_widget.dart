@@ -228,8 +228,10 @@ class _ModernPlayerWidgetState extends State<ModernPlayerWidget> {
           return ModernPlayerWideLayout(
             theme: theme,
             isDark: isDark,
-            backgroundGradient: extras?.secondaryGradient,
-            backgroundColor: extras == null ? theme.colorScheme.surface : null,
+            backgroundGradient: extras?.secondaryGradient.scale(0.72),
+            backgroundColor: extras == null
+                ? theme.colorScheme.surface.withValues(alpha: 0.72)
+                : null,
             isLoading: showColdLoader,
             isBusy: isBusy,
             webEmbedVideoId: widget.webEmbedVideoId,

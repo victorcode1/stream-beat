@@ -4,7 +4,6 @@ import 'package:flow_music/features/favorites/presentation/pages/favorites_page.
 import 'package:flow_music/features/home/presentation/pages/home_page.dart';
 import 'package:flow_music/features/library/presentation/pages/library_page.dart';
 import 'package:flow_music/features/radio/presentation/pages/radio_map_explorer_page.dart';
-import 'package:flow_music/features/radio/presentation/pages/radio_page.dart';
 import 'package:flow_music/features/search/presentation/pages/list_search.dart';
 import 'package:flow_music/features/settings/presentation/pages/settings_page.dart';
 import 'package:flow_music/features/song/presentation/pages/song.dart';
@@ -44,11 +43,8 @@ class Route extends _$Route {
           pageBuilder: (context, state) =>
               _noTransitionPage(state, const HomePage(child: LibraryPage())),
         ),
-        GoRoute(
-          path: '/radio',
-          pageBuilder: (context, state) =>
-              _noTransitionPage(state, const HomePage(child: RadioPage())),
-        ),
+        // Radio y Mapa se unieron: los enlaces viejos abren el mapa.
+        GoRoute(path: '/radio', redirect: (context, state) => '/radio-map'),
         GoRoute(
           path: '/radio-map',
           pageBuilder: (context, state) => _noTransitionPage(

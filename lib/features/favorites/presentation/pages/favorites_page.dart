@@ -13,6 +13,8 @@ import 'package:flow_music/features/favorites/presentation/widgets/favorite_stat
 import 'package:flow_music/features/favorites/presentation/widgets/favorites_desktop_hero.dart';
 import 'package:flow_music/features/favorites/presentation/widgets/favorites_page_shell.dart';
 import 'package:flow_music/features/favorites/presentation/widgets/radio_playlists_tab.dart';
+import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
+import 'package:flow_music/features/radio/presentation/controllers/radio_playlists_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -43,10 +45,20 @@ class FavoritesPage extends ConsumerWidget {
               ),
             )
           : null,
+      // Cada pestana lleva su total en una insignia.
       tabs: [
-        Tab(text: LocaleKeys.favorites_tab_songs.tr()),
-        Tab(text: LocaleKeys.favorites_tab_stations.tr()),
-        Tab(text: LocaleKeys.favorites_tab_radio_playlists.tr()),
+        _CountTab(
+          label: LocaleKeys.favorites_tab_songs.tr(),
+          count: favorites.length,
+        ),
+        _CountTab(
+          label: LocaleKeys.favorites_tab_stations.tr(),
+          count: ref.watch(radioFavoritesControllerProvider).length,
+        ),
+        _CountTab(
+          label: LocaleKeys.favorites_tab_radio_playlists.tr(),
+          count: ref.watch(radioPlaylistsControllerProvider).length,
+        ),
       ],
       tabViews: const [
         FavoriteSongsTab(pageController: _pageController),
@@ -65,6 +77,51 @@ class FavoritesPage extends ConsumerWidget {
   ) {
     unawaited(
       ref.read(favoritePlaybackControllerProvider).play(favorites, index),
+    );
+  }
+}
+
+/// Pestana con su total en una insignia junto al nombre.
+class _CountTab extends StatelessWidget {
+  const _CountTab({required this.label, required this.count});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Tab(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label),
+          const SizedBox(width: 8),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: Container(
+              key: ValueKey(count),
+              constraints: const BoxConstraints(minWidth: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$count',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -112,8 +112,6 @@ class _ParticlesFlyState extends State<ParticlesFly>
       _offsets[i] = next;
       _directions[i] = nextDirection;
     }
-
-    setState(() {});
   }
 
   @override
@@ -135,6 +133,8 @@ class _ParticlesFlyState extends State<ParticlesFly>
           children: [
             CustomPaint(
               painter: _ParticlesPainter(
+                repaint: _controller,
+                particleCount: widget.numberOfParticles,
                 offsets: _offsets,
                 sizes: _sizes,
                 maxParticleSize: widget.maxParticleSize,
@@ -163,6 +163,8 @@ class _ParticlesFlyState extends State<ParticlesFly>
 
 class _ParticlesPainter extends CustomPainter {
   const _ParticlesPainter({
+    required super.repaint,
+    required this.particleCount,
     required this.offsets,
     required this.sizes,
     required this.maxParticleSize,
@@ -173,6 +175,7 @@ class _ParticlesPainter extends CustomPainter {
     required this.starColor,
   });
 
+  final int particleCount;
   final List<Offset> offsets;
   final List<double> sizes;
   final double maxParticleSize;
@@ -236,12 +239,14 @@ class _ParticlesPainter extends CustomPainter {
 
   void _drawLines(Canvas canvas) {
     const maxDistance = 74.0;
+    const maxDistanceSquared = maxDistance * maxDistance;
 
     for (var i = 0; i < offsets.length; i++) {
       for (var j = i + 1; j < offsets.length; j++) {
-        final distance = (offsets[i] - offsets[j]).distance;
-        if (distance > maxDistance) continue;
+        final distanceSquared = (offsets[i] - offsets[j]).distanceSquared;
+        if (distanceSquared > maxDistanceSquared) continue;
 
+        final distance = sqrt(distanceSquared);
         final opacity = ((maxDistance - distance) / maxDistance).clamp(
           0.0,
           1.0,
@@ -259,8 +264,9 @@ class _ParticlesPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ParticlesPainter oldDelegate) {
-    return oldDelegate.offsets != offsets ||
-        oldDelegate.sizes != sizes ||
+    return oldDelegate.particleCount != particleCount ||
+        oldDelegate.maxParticleSize != maxParticleSize ||
+        oldDelegate.connectDots != connectDots ||
         oldDelegate.particleColor != particleColor ||
         oldDelegate.accentColor != accentColor ||
         oldDelegate.lineColor != lineColor ||

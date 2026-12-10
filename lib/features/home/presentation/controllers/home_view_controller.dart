@@ -46,10 +46,10 @@ class HomeView extends _$HomeView {
   }
 
   void setQuery(String p1) {
+    _debounce?.cancel();
     if (p1.isEmpty) {
       state = ViewState.suggested();
     } else {
-      if (_debounce?.isActive ?? false) _debounce!.cancel();
       _debounce = Timer(const Duration(milliseconds: 600), () {
         if (p1.isNotEmpty) {
           // state = ViewState.quickListSong(data: p1);

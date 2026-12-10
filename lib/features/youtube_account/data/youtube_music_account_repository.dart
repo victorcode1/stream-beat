@@ -73,6 +73,13 @@ class YouTubeMusicAccountRepository {
     });
   }
 
+  /// Quita el «Me gusta» de la canción en la cuenta.
+  Future<void> removeLike(String videoId) async {
+    await _post('like/removelike', {
+      'target': {'videoId': videoId},
+    });
+  }
+
   /// Crea una lista privada vacia y devuelve su id.
   Future<String> createPlaylist(String title, String description) async {
     final data = await _post('playlist/create', {
@@ -85,6 +92,62 @@ class YouTubeMusicAccountRepository {
       throw StateError('YouTube Music no devolvio la lista creada');
     }
     return id;
+  }
+
+  /// Quita una cancion de una lista de la cuenta. YouTube identifica cada
+  /// entrada por su `setVideoId`, que se busca en la lista.
+  Future<void> removeFromPlaylist(String playlistId, String videoId) async {
+    final entries = await _fetchAll(
+      'VL$playlistId',
+      _parser.parsePlaylistEntries,
+    );
+    final setVideoId = entries
+        .where((entry) => entry.key == videoId)
+        .firstOrNull
+        ?.value;
+    if (setVideoId == null) {
+      throw StateError('La cancion ya no esta en la lista');
+    }
+    final data = await _post('browse/edit_playlist', {
+      'playlistId': playlistId,
+      'actions': [
+        {
+          'action': 'ACTION_REMOVE_VIDEO',
+          'removedVideoId': videoId,
+          'setVideoId': setVideoId,
+        },
+      ],
+    });
+    final status = data is Map ? data['status'] : null;
+    if (status != 'STATUS_SUCCEEDED') {
+      throw StateError('YouTube Music no quito la cancion: $status');
+    }
+  }
+
+  /// Cambia el nombre de una lista de la cuenta.
+  Future<void> renamePlaylist(String playlistId, String title) async {
+    final data = await _post('browse/edit_playlist', {
+      'playlistId': playlistId,
+      'actions': [
+        {'action': 'ACTION_SET_PLAYLIST_NAME', 'playlistName': title},
+      ],
+    });
+    final status = data is Map ? data['status'] : null;
+    if (status != 'STATUS_SUCCEEDED') {
+      throw StateError('YouTube Music no cambio el nombre: $status');
+    }
+  }
+
+  /// Borra una lista de la cuenta. Si no es tuya (una lista guardada de otra
+  /// persona) YouTube no deja borrarla: se quita de la biblioteca.
+  Future<void> deletePlaylist(String playlistId) async {
+    try {
+      await _post('playlist/delete', {'playlistId': playlistId});
+    } on http.ClientException {
+      await _post('like/removelike', {
+        'target': {'playlistId': playlistId},
+      });
+    }
   }
 
   /// Agrega canciones a una lista de la cuenta, en tandas, saltando las que
@@ -115,8 +178,8 @@ class YouTubeMusicAccountRepository {
     return _parser.parseAccount(await _post('account/account_menu', {}));
   }
 
-  /// Ids de los artistas a los que la cuenta esta suscrita.
-  Future<List<String>> fetchSubscribedArtists() {
+  /// Artistas a los que la cuenta esta suscrita.
+  Future<List<YouTubeMusicArtist>> fetchSubscribedArtists() {
     return _fetchAll(_artistsId, _parser.parseSubscribedArtists);
   }
 

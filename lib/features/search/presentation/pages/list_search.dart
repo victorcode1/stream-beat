@@ -157,8 +157,14 @@ class SuggestedListSearch extends ConsumerWidget {
           return SearchResultsDesktop(items: results, onPlay: onItemTap);
         }
 
+        final inset = flowSongListInset(MediaQuery.sizeOf(context).width);
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            20,
+            inset,
+            flowListBottomInset(context),
+          ),
           itemCount: results.length,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, index) {

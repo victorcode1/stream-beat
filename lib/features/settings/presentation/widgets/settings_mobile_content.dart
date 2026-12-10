@@ -3,7 +3,9 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/audio_tools/presentation/controllers/audio_tools_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/accent_color_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/audio_download_quality_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/auto_close_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/default_playback_mode_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/settings_page_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
@@ -38,6 +40,7 @@ class SettingsMobileContent extends ConsumerWidget {
       visualStyleControllerProvider.notifier,
     );
     final autoplayEnabled = ref.watch(autoplayEnabledControllerProvider);
+    final particleSphere = ref.watch(particleSphereEnabledProvider);
     final autoplayController = ref.read(
       autoplayEnabledControllerProvider.notifier,
     );
@@ -51,6 +54,8 @@ class SettingsMobileContent extends ConsumerWidget {
     final audioQualityController = ref.read(
       audioDownloadQualityControllerProvider.notifier,
     );
+    final autoCloseEnabled = ref.watch(autoCloseControllerProvider);
+    final autoCloseController = ref.read(autoCloseControllerProvider.notifier);
     final smoothTransitions = ref.watch(
       audioToolsControllerProvider.select((s) => s.smoothTransitions),
     );
@@ -169,6 +174,19 @@ class SettingsMobileContent extends ConsumerWidget {
                 ),
                 const _RowDivider(),
                 _SettingsRow(
+                  icon: Icons.blur_on_rounded,
+                  title: LocaleKeys.particle_background.tr(),
+                  subtitle: LocaleKeys.particle_background_subtitle.tr(),
+                  subtitleMaxLines: 2,
+                  trailing: Switch.adaptive(
+                    value: particleSphere,
+                    onChanged: ref
+                        .read(particleSphereEnabledProvider.notifier)
+                        .setEnabled,
+                  ),
+                ),
+                const _RowDivider(),
+                _SettingsRow(
                   icon: Icons.sync_rounded,
                   title: LocaleKeys.smooth_transitions.tr(),
                   trailing: Switch.adaptive(
@@ -176,6 +194,19 @@ class SettingsMobileContent extends ConsumerWidget {
                     onChanged: audioToolsController.setSmoothTransitions,
                   ),
                 ),
+                if (supportsAutoClose) ...[
+                  const _RowDivider(),
+                  _SettingsRow(
+                    icon: Icons.timer_outlined,
+                    title: pageController.autoCloseTitle,
+                    subtitle: LocaleKeys.auto_close_subtitle.tr(),
+                    subtitleMaxLines: 2,
+                    trailing: Switch.adaptive(
+                      value: autoCloseEnabled,
+                      onChanged: autoCloseController.setEnabled,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -359,6 +390,7 @@ class _SettingsRow extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.subtitleMaxLines = 1,
     this.trailing,
     this.onTap,
   });
@@ -366,6 +398,7 @@ class _SettingsRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
+  final int subtitleMaxLines;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -398,7 +431,7 @@ class _SettingsRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      maxLines: 1,
+                      maxLines: subtitleMaxLines,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,

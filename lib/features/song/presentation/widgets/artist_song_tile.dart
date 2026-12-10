@@ -11,12 +11,16 @@ class ArtistSongTile extends StatelessWidget {
     required this.isCurrent,
     required this.isPlaying,
     required this.onTap,
+    this.onLongPress,
   });
 
   final YouTubeSearchSuggestion song;
   final bool isCurrent;
   final bool isPlaying;
   final VoidCallback onTap;
+
+  /// Mantener presionado (o clic derecho): opciones de la cancion.
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +54,7 @@ class ArtistSongTile extends StatelessWidget {
           isPlaying: isPlaying,
           padding: const EdgeInsets.all(14),
           onTap: onTap,
+          onLongPress: onLongPress,
           trailing: IconButton.filled(
             onPressed: onTap,
             icon: Icon(

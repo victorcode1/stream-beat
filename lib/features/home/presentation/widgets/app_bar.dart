@@ -5,10 +5,12 @@ import 'package:flow_music/features/favorites/presentation/controllers/favorites
 import 'package:flow_music/features/home/presentation/controllers/home_app_bar_action_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_app_bar_view_state.dart';
 import 'package:flow_music/features/home/presentation/controllers/now_playing_details_view_state.dart';
+import 'package:flow_music/features/home/presentation/providers/text_search.dart';
 import 'package:flow_music/features/home/presentation/widgets/home_app_bar_title.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
 import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_account_button.dart';
 import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
+import 'package:flow_music/shared/voice_search/voice_search_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -20,6 +22,7 @@ class AppAbarMain extends ConsumerStatefulWidget
     implements PreferredSizeWidget {
   final Function(String)? query;
   final Future Function() showSearch;
+  final String? sectionSearchHint;
   final bool showNowPlayingDetails;
   final bool showNowPlayingTitle;
 
@@ -34,6 +37,7 @@ class AppAbarMain extends ConsumerStatefulWidget
     super.key,
     this.query,
     required this.showSearch,
+    this.sectionSearchHint,
     this.showNowPlayingDetails = false,
     this.showNowPlayingTitle = true,
     this.showBack = false,
@@ -49,11 +53,21 @@ class AppAbarMain extends ConsumerStatefulWidget
 }
 
 class _AppAbarMainState extends ConsumerState<AppAbarMain> {
+  bool _isSearchingSection = false;
+
+  void _toggleSectionSearch() {
+    if (_isSearchingSection) {
+      ref.read(searchProvider).clear();
+    }
+    setState(() => _isSearchingSection = !_isSearchingSection);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final sectionSearchHint = widget.sectionSearchHint;
+    final isSearchingSection = sectionSearchHint != null && _isSearchingSection;
     final songState = ref.watch(songController);
     final nowPlayingTitle = ref.watch(nowPlayingTitleProvider).asData?.value;
-    final favorites = ref.watch(favoritesControllerProvider);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final actions = HomeAppBarActionController(ref: ref);
@@ -72,10 +86,11 @@ class _AppAbarMainState extends ConsumerState<AppAbarMain> {
       downloadProgress: songState.downloadProgress,
       offlineProgress: songState.offlineProgress,
       isFavorite:
+          widget.showNowPlayingDetails &&
           viewState.nowPlayingItem.videoId.isNotEmpty &&
-          favorites.any(
-            (fav) => fav.videoId == viewState.nowPlayingItem.videoId,
-          ),
+          ref
+              .watch(favoritesControllerProvider)
+              .any((fav) => fav.videoId == viewState.nowPlayingItem.videoId),
     );
 
     return AppBar(
@@ -108,6 +123,22 @@ class _AppAbarMainState extends ConsumerState<AppAbarMain> {
                 item: detailsState.item,
               ),
             )
+          : isSearchingSection
+          ? TextField(
+              controller: ref.watch(searchProvider),
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: sectionSearchHint,
+                isDense: true,
+                suffixIcon: VoiceSearchButton.isSupported
+                    ? VoiceSearchButton(
+                        key: ValueKey(sectionSearchHint),
+                        onResult: ref.read(searchProvider.notifier).setValue,
+                      )
+                    : null,
+              ),
+            )
           : Row(
               children: [
                 // Cuenta de YouTube Music junto al titulo (no existe en web).
@@ -125,7 +156,8 @@ class _AppAbarMainState extends ConsumerState<AppAbarMain> {
             ),
       actions: [
         if (viewState.playlistItem != null &&
-            !widget.showNowPlayingDetails) ...[
+            !widget.showNowPlayingDetails &&
+            !isSearchingSection) ...[
           Container(
             margin: const EdgeInsets.symmetric(vertical: 8),
             decoration: BoxDecoration(
@@ -162,9 +194,16 @@ class _AppAbarMainState extends ConsumerState<AppAbarMain> {
             child: IconButton(
               padding: EdgeInsets.zero,
               iconSize: 20,
-              tooltip: LocaleKeys.search.tr(),
-              onPressed: widget.showSearch,
-              icon: Icon(Icons.search_rounded, color: colorScheme.onSurface),
+              tooltip: isSearchingSection
+                  ? LocaleKeys.close.tr()
+                  : sectionSearchHint ?? LocaleKeys.search.tr(),
+              onPressed: sectionSearchHint == null
+                  ? widget.showSearch
+                  : _toggleSectionSearch,
+              icon: Icon(
+                isSearchingSection ? Icons.close_rounded : Icons.search_rounded,
+                color: colorScheme.onSurface,
+              ),
             ),
           ),
           const SizedBox(width: 10),

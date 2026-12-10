@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flutter/material.dart';
@@ -247,12 +245,12 @@ class ModernPlayerControls extends StatelessWidget {
 
               return Column(
                 children: [
-                  _WaveformSeekBar(
+                  _ProgressSeekBar(
                     progress: progress,
                     isPlaying: isPlaying,
                     activeColor: theme.colorScheme.primary,
                     inactiveColor: theme.colorScheme.onSurface.withValues(
-                      alpha: 0.22,
+                      alpha: 0.14,
                     ),
                     onSeek: hasDuration
                         ? (fraction) => onSeek(
@@ -389,15 +387,12 @@ class ModernPlayerControls extends StatelessWidget {
   }
 }
 
-/// Barra de progreso tipo onda (waveform) del reproductor inmersivo, igual al
-/// diseno StreamBeat. La parte reproducida se pinta con el verde de marca y el
-/// resto atenuado; tocar o arrastrar busca esa posicion.
-///
-/// Mientras suena, las barras ondulan y las cercanas al punto de reproduccion
-/// saltan mas, como un medidor en vivo que avanza con la cancion. En pausa se
-/// quedan quietas.
-class _WaveformSeekBar extends StatefulWidget {
-  const _WaveformSeekBar({
+/// Barra de progreso fina del reproductor: la parte reproducida es un
+/// degradado del acento y el punto de reproduccion brilla suavemente mientras
+/// suena. Con el raton encima la pista se engrosa y el punto crece; tocar o
+/// arrastrar busca esa posicion.
+class _ProgressSeekBar extends StatefulWidget {
+  const _ProgressSeekBar({
     required this.progress,
     required this.isPlaying,
     required this.activeColor,
@@ -412,42 +407,45 @@ class _WaveformSeekBar extends StatefulWidget {
   final ValueChanged<double>? onSeek;
 
   @override
-  State<_WaveformSeekBar> createState() => _WaveformSeekBarState();
+  State<_ProgressSeekBar> createState() => _ProgressSeekBarState();
 }
 
-class _WaveformSeekBarState extends State<_WaveformSeekBar>
+class _ProgressSeekBarState extends State<_ProgressSeekBar>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
+  late final AnimationController _glow = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: const Duration(milliseconds: 1600),
   );
+  bool _hovered = false;
+  bool _dragging = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.isPlaying) _pulse.repeat();
+    if (widget.isPlaying) _glow.repeat(reverse: true);
   }
 
   @override
-  void didUpdateWidget(covariant _WaveformSeekBar oldWidget) {
+  void didUpdateWidget(covariant _ProgressSeekBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isPlaying == oldWidget.isPlaying) return;
     if (widget.isPlaying) {
-      _pulse.repeat();
+      _glow.repeat(reverse: true);
     } else {
-      // Se queda donde este, sin saltar de golpe a la forma inicial.
-      _pulse.stop();
+      _glow.stop();
     }
   }
 
   @override
   void dispose() {
-    _pulse.dispose();
+    _glow.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final active = _hovered || _dragging;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -456,21 +454,35 @@ class _WaveformSeekBarState extends State<_WaveformSeekBar>
           widget.onSeek!((dx / width).clamp(0.0, 1.0));
         }
 
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => seek(d.localPosition.dx),
-          onHorizontalDragUpdate: (d) => seek(d.localPosition.dx),
-          // La animacion solo repinta la onda, sin reconstruir los controles.
-          child: RepaintBoundary(
-            child: SizedBox(
-              height: 40,
-              width: width,
-              child: CustomPaint(
-                painter: _WaveformPainter(
-                  progress: widget.progress,
-                  pulse: _pulse,
-                  activeColor: widget.activeColor,
-                  inactiveColor: widget.inactiveColor,
+        return MouseRegion(
+          cursor: widget.onSeek == null
+              ? MouseCursor.defer
+              : SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => seek(d.localPosition.dx),
+            onHorizontalDragStart: (_) => setState(() => _dragging = true),
+            onHorizontalDragUpdate: (d) => seek(d.localPosition.dx),
+            onHorizontalDragEnd: (_) => setState(() => _dragging = false),
+            child: RepaintBoundary(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: active ? 1 : 0),
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOut,
+                builder: (context, emphasis, _) => SizedBox(
+                  height: 28,
+                  width: width,
+                  child: CustomPaint(
+                    painter: _ProgressPainter(
+                      progress: widget.progress,
+                      glow: _glow,
+                      emphasis: emphasis,
+                      activeColor: widget.activeColor,
+                      inactiveColor: widget.inactiveColor,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -481,72 +493,85 @@ class _WaveformSeekBarState extends State<_WaveformSeekBar>
   }
 }
 
-class _WaveformPainter extends CustomPainter {
-  _WaveformPainter({
+class _ProgressPainter extends CustomPainter {
+  _ProgressPainter({
     required this.progress,
-    required this.pulse,
+    required this.glow,
+    required this.emphasis,
     required this.activeColor,
     required this.inactiveColor,
-  }) : super(repaint: pulse);
+  }) : super(repaint: glow);
 
   final double progress;
-  final Animation<double> pulse;
+  final Animation<double> glow;
+
+  /// 0 en reposo, 1 con el raton encima o arrastrando.
+  final double emphasis;
   final Color activeColor;
   final Color inactiveColor;
 
-  /// Cuantas barras alrededor del punto de reproduccion saltan con fuerza.
-  static const double _focusSpread = 9;
-
   @override
   void paint(Canvas canvas, Size size) {
-    const barWidth = 3.0;
-    const gap = 3.0;
-    const step = barWidth + gap;
-    final barCount = (size.width / step).floor().clamp(1, 512);
-    final activePaint = Paint()
-      ..color = activeColor
-      ..style = PaintingStyle.fill;
-    final inactivePaint = Paint()
-      ..color = inactiveColor
-      ..style = PaintingStyle.fill;
     final centerY = size.height / 2;
-    final maxBar = size.height;
-    const minFactor = 0.18;
-    final phase = pulse.value * 2 * math.pi;
-    final playhead = progress * barCount;
+    final trackHeight = 4 + 2 * emphasis;
+    final radius = Radius.circular(trackHeight / 2);
+    final thumbRadius = 6 + 2 * emphasis;
+    // El punto no se sale por los extremos.
+    final usable = size.width - thumbRadius * 2;
+    final x = thumbRadius + usable * progress.clamp(0.0, 1.0);
 
-    for (var i = 0; i < barCount; i++) {
-      // Patron determinista con varias frecuencias para que parezca una onda
-      // real sin depender de aleatoriedad (que rompe el repintado estable).
-      final wave =
-          0.5 + 0.30 * math.sin(i * 0.55) + 0.20 * math.sin(i * 1.7 + 0.9);
-      // Cerca del punto de reproduccion la barra salta mas; lejos apenas
-      // respira. Cada barra va desfasada para que no suban todas a la vez.
-      final distance = (i - playhead).abs();
-      final focus = math.exp(
-        -(distance * distance) / (2 * _focusSpread * _focusSpread),
+    final track = RRect.fromLTRBR(
+      0,
+      centerY - trackHeight / 2,
+      size.width,
+      centerY + trackHeight / 2,
+      radius,
+    );
+    canvas.drawRRect(track, Paint()..color = inactiveColor);
+
+    if (x > 0) {
+      final played = RRect.fromLTRBR(
+        0,
+        centerY - trackHeight / 2,
+        x,
+        centerY + trackHeight / 2,
+        radius,
       );
-      final amplitude = 0.08 + 0.42 * focus;
-      final motion = 1 + amplitude * math.sin(phase * 2 + i * 0.9);
-      final factor = (minFactor + (1 - minFactor) * wave * motion).clamp(
-        minFactor,
-        1.0,
+      canvas.drawRRect(
+        played,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [activeColor.withValues(alpha: 0.45), activeColor],
+          ).createShader(Rect.fromLTRB(0, 0, x, size.height)),
       );
-      final barHeight = maxBar * factor;
-      final x = i * step;
-      final filled = (i + 0.5) / barCount <= progress;
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(x, centerY - barHeight / 2, barWidth, barHeight),
-        const Radius.circular(1.5),
-      );
-      canvas.drawRRect(rect, filled ? activePaint : inactivePaint);
     }
+
+    // Halo que respira mientras suena.
+    final halo = 0.18 + 0.22 * glow.value;
+    canvas.drawCircle(
+      Offset(x, centerY),
+      thumbRadius + 6 + 3 * glow.value,
+      Paint()
+        ..color = activeColor.withValues(alpha: halo)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    canvas.drawCircle(
+      Offset(x, centerY),
+      thumbRadius,
+      Paint()..color = activeColor,
+    );
+    canvas.drawCircle(
+      Offset(x, centerY),
+      thumbRadius * 0.42,
+      Paint()..color = Colors.white.withValues(alpha: 0.9),
+    );
   }
 
   @override
-  bool shouldRepaint(_WaveformPainter oldDelegate) {
+  bool shouldRepaint(_ProgressPainter oldDelegate) {
     return oldDelegate.progress != progress ||
-        oldDelegate.pulse != pulse ||
+        oldDelegate.glow != glow ||
+        oldDelegate.emphasis != emphasis ||
         oldDelegate.activeColor != activeColor ||
         oldDelegate.inactiveColor != inactiveColor;
   }

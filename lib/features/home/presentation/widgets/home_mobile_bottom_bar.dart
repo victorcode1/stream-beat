@@ -73,19 +73,6 @@ class HomeMobileBottomBar extends ConsumerWidget {
               ),
             ),
             FlowNavDestination(
-              icon: Icons.radio,
-              activeIcon: Icons.radio_rounded,
-              label: LocaleKeys.radio.tr(),
-              selected: navPath == '/radio',
-              onTap: () => _pageController.navigateToTab(
-                currentPath: currentPath,
-                targetPath: '/radio',
-                searchController: searchController,
-                setQuery: setQuery,
-                navigateTo: context.go,
-              ),
-            ),
-            FlowNavDestination(
               icon: Icons.travel_explore_outlined,
               activeIcon: Icons.travel_explore_rounded,
               label: LocaleKeys.radio_map_explorer_short.tr(),

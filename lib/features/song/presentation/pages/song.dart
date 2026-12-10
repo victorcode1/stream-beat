@@ -15,6 +15,8 @@ import 'package:flow_music/features/song/presentation/controllers/song_page_cont
 import 'package:flow_music/features/song/presentation/widgets/modern_player_hero.dart';
 import 'package:flow_music/features/song/presentation/widgets/modern_player_widget.dart';
 import 'package:flow_music/features/song/presentation/widgets/share_song_sheet.dart';
+import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
+import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_sync_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -253,7 +255,12 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          PlayerAmbientBackground(thumbnailUrl: controller.displayThumbnailUrl),
+          Opacity(
+            opacity: 0.74,
+            child: PlayerAmbientBackground(
+              thumbnailUrl: controller.displayThumbnailUrl,
+            ),
+          ),
           page,
         ],
       ),
@@ -271,14 +278,31 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
     required String thumbnailUrl,
   }) async {
     if (videoId.isEmpty) return;
-    final added = await ref
-        .read(favoritesControllerProvider.notifier)
-        .toggle(
-          videoId: videoId,
-          title: title,
-          author: author,
-          thumbnailUrl: thumbnailUrl,
-        );
+    final bool added;
+    try {
+      added = await ref
+          .read(youtubeMusicSyncControllerProvider.notifier)
+          .toggleFavorite(
+            videoId: videoId,
+            title: title,
+            author: author,
+            thumbnailUrl: thumbnailUrl,
+          );
+    } catch (error) {
+      // No se pudo quitar el «Me gusta» en YouTube: sigue como favorita.
+      if (!context.mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            (error is YouTubeMusicSessionExpired
+                    ? LocaleKeys.yt_account_session_expired_hint
+                    : LocaleKeys.remove_synced_favorite_song_failed)
+                .tr(),
+          ),
+        ),
+      );
+      return;
+    }
     if (!context.mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
@@ -289,7 +313,8 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
               ? LocaleKeys.added_to_favorites.tr()
               : LocaleKeys.removed_from_favorites.tr(),
         ),
-        duration: const Duration(seconds: 2),
+        // Aviso breve: confirma el toque sin tapar los controles.
+        duration: const Duration(milliseconds: 1200),
       ),
     );
   }

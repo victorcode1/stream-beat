@@ -22,7 +22,7 @@ class FavoriteSongTile extends StatelessWidget {
 
   final FavoriteSong favorite;
   final VoidCallback onTap;
-  final VoidCallback onRemove;
+  final Future<void> Function() onRemove;
 
   /// Es la cancion activa del reproductor.
   final bool isCurrent;
@@ -49,7 +49,11 @@ class FavoriteSongTile extends StatelessWidget {
     return Dismissible(
       key: ValueKey('fav-${favorite.videoId}'),
       direction: DismissDirection.endToStart,
-      onDismissed: (_) => onRemove(),
+      confirmDismiss: (_) async {
+        await onRemove();
+        // La lista se actualiza cuando la eliminación ya quedó guardada.
+        return false;
+      },
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.symmetric(horizontal: 24),

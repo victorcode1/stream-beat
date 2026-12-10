@@ -3,14 +3,18 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/audio_tools/presentation/controllers/audio_tools_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/accent_color_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/audio_download_quality_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/auto_close_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/default_playback_mode_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/settings_page_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/visual_style_controller.dart';
 import 'package:flow_music/features/settings/presentation/widgets/accent_color_palette.dart';
 import 'package:flow_music/features/settings/presentation/widgets/developer_contact_card.dart';
 import 'package:flow_music/features/settings/presentation/widgets/donation_card.dart';
 import 'package:flow_music/features/settings/presentation/widgets/settings_web_card.dart';
+import 'package:flow_music/features/settings/presentation/widgets/visual_style_selector.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -34,7 +38,12 @@ class SettingsDesktopContent extends ConsumerWidget {
     final themeModeController = ref.read(themeModeControllerProvider.notifier);
     final accent = ref.watch(accentColorControllerProvider);
     final accentController = ref.read(accentColorControllerProvider.notifier);
+    final visualStyle = ref.watch(visualStyleControllerProvider);
+    final visualStyleController = ref.read(
+      visualStyleControllerProvider.notifier,
+    );
     final autoplayEnabled = ref.watch(autoplayEnabledControllerProvider);
+    final particleSphere = ref.watch(particleSphereEnabledProvider);
     final autoplayController = ref.read(
       autoplayEnabledControllerProvider.notifier,
     );
@@ -48,6 +57,8 @@ class SettingsDesktopContent extends ConsumerWidget {
     final audioQualityController = ref.read(
       audioDownloadQualityControllerProvider.notifier,
     );
+    final autoCloseEnabled = ref.watch(autoCloseControllerProvider);
+    final autoCloseController = ref.read(autoCloseControllerProvider.notifier);
     final smoothTransitions = ref.watch(
       audioToolsControllerProvider.select((s) => s.smoothTransitions),
     );
@@ -137,6 +148,18 @@ class SettingsDesktopContent extends ConsumerWidget {
                       ),
                       const SizedBox(height: 14),
                       SettingsWebCard(
+                        icon: Icons.blur_on_rounded,
+                        title: LocaleKeys.particle_background.tr(),
+                        subtitle: LocaleKeys.particle_background_subtitle.tr(),
+                        trailing: Switch.adaptive(
+                          value: particleSphere,
+                          onChanged: ref
+                              .read(particleSphereEnabledProvider.notifier)
+                              .setEnabled,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SettingsWebCard(
                         icon: Icons.play_circle_outline_rounded,
                         title: LocaleKeys.default_playback_mode.tr(),
                         subtitle:
@@ -170,6 +193,18 @@ class SettingsDesktopContent extends ConsumerWidget {
                           onChanged: audioToolsController.setSmoothTransitions,
                         ),
                       ),
+                      if (supportsAutoClose) ...[
+                        const SizedBox(height: 14),
+                        SettingsWebCard(
+                          icon: Icons.timer_outlined,
+                          title: pageController.autoCloseTitle,
+                          subtitle: LocaleKeys.auto_close_subtitle.tr(),
+                          trailing: Switch.adaptive(
+                            value: autoCloseEnabled,
+                            onChanged: autoCloseController.setEnabled,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
                       SettingsWebCard(
                         icon: Icons.high_quality_rounded,
@@ -201,50 +236,71 @@ class SettingsDesktopContent extends ConsumerWidget {
                       ),
                       const SizedBox(height: 14),
                       SettingsWebCard(
-                        icon: pageController.themeModeIcon(themeMode),
-                        title: LocaleKeys.theme_mode.tr(),
-                        subtitle:
-                            '${LocaleKeys.current_theme_mode.tr()}: ${pageController.themeModeLabel(themeMode)}',
-                        trailing: DropdownButton<ThemeMode>(
-                          value: themeMode,
-                          onChanged: (ThemeMode? newValue) {
-                            if (newValue != null) {
-                              themeModeController.setMode(newValue);
-                            }
-                          },
-                          items: [
-                            DropdownMenuItem(
-                              value: ThemeMode.system,
-                              child: Text(LocaleKeys.theme_mode_system.tr()),
-                            ),
-                            DropdownMenuItem(
-                              value: ThemeMode.light,
-                              child: Text(LocaleKeys.theme_mode_light.tr()),
-                            ),
-                            DropdownMenuItem(
-                              value: ThemeMode.dark,
-                              child: Text(LocaleKeys.theme_mode_dark.tr()),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      SettingsWebCard(
-                        icon: Icons.palette_rounded,
-                        title: LocaleKeys.accent_color.tr(),
-                        subtitle: LocaleKeys.theme_and_appearance.tr(),
+                        icon: Icons.style_rounded,
+                        title: LocaleKeys.visual_style.tr(),
+                        subtitle: visualStyle.alwaysDark
+                            ? LocaleKeys.visual_style_always_dark.tr()
+                            : LocaleKeys.theme_and_appearance.tr(),
                         trailing: SizedBox(
                           width: 340,
-                          child: AccentColorPalette(
-                            current: accent,
-                            onSelected: accentController.setAccent,
-                            minSwatchSize: 44,
-                            maxSwatchSize: 48,
-                            spacing: 10,
+                          child: VisualStyleSelector(
+                            current: visualStyle,
+                            onSelected: visualStyleController.setStyle,
                           ),
                         ),
                       ),
                       const SizedBox(height: 14),
+                      // Mola y Carteles traen su propio color y son siempre
+                      // oscuros: apariencia y acento solo aplican al resto.
+                      if (!visualStyle.alwaysDark) ...[
+                        SettingsWebCard(
+                          icon: pageController.themeModeIcon(themeMode),
+                          title: LocaleKeys.theme_mode.tr(),
+                          subtitle:
+                              '${LocaleKeys.current_theme_mode.tr()}: ${pageController.themeModeLabel(themeMode)}',
+                          trailing: DropdownButton<ThemeMode>(
+                            value: themeMode,
+                            onChanged: (ThemeMode? newValue) {
+                              if (newValue != null) {
+                                themeModeController.setMode(newValue);
+                              }
+                            },
+                            items: [
+                              DropdownMenuItem(
+                                value: ThemeMode.system,
+                                child: Text(LocaleKeys.theme_mode_system.tr()),
+                              ),
+                              DropdownMenuItem(
+                                value: ThemeMode.light,
+                                child: Text(LocaleKeys.theme_mode_light.tr()),
+                              ),
+                              DropdownMenuItem(
+                                value: ThemeMode.dark,
+                                child: Text(LocaleKeys.theme_mode_dark.tr()),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (visualStyle.usesAccent) ...[
+                        SettingsWebCard(
+                          icon: Icons.palette_rounded,
+                          title: LocaleKeys.accent_color.tr(),
+                          subtitle: LocaleKeys.theme_and_appearance.tr(),
+                          trailing: SizedBox(
+                            width: 340,
+                            child: AccentColorPalette(
+                              current: accent,
+                              onSelected: accentController.setAccent,
+                              minSwatchSize: 44,
+                              maxSwatchSize: 48,
+                              spacing: 10,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       const DonationCard(),
                       const SizedBox(height: 14),
                       const DeveloperContactCard(),

@@ -16,6 +16,7 @@ class SongRow extends StatelessWidget {
     this.isCurrent = false,
     this.isPlaying = false,
     this.trailing,
+    this.onLongPress,
     this.padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
   });
 
@@ -23,6 +24,9 @@ class SongRow extends StatelessWidget {
   final String subtitle;
   final String artworkUrl;
   final VoidCallback onTap;
+
+  /// Mantener presionado (o clic derecho en escritorio): opciones extra.
+  final VoidCallback? onLongPress;
   final Duration? duration;
 
   /// Es la cancion activa del reproductor.
@@ -45,6 +49,8 @@ class SongRow extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
+      onSecondaryTap: onLongPress,
       child: Padding(
         padding: padding,
         child: Row(

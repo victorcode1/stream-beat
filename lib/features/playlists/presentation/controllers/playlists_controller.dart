@@ -69,6 +69,18 @@ class PlaylistsController extends Notifier<List<Playlist>> {
     return imported;
   }
 
+  Future<void> rename(String playlistId, String rawName) async {
+    final name = rawName.trim();
+    final playlist = _findById(playlistId);
+    if (playlist == null || name.isEmpty || name == playlist.name) return;
+    final updated = playlist.copyWith(name: name, updatedAt: DateTime.now());
+    await _repository.save(updated);
+    state = [
+      for (final candidate in state)
+        candidate.id == playlistId ? updated : candidate,
+    ];
+  }
+
   Future<void> delete(String playlistId) async {
     await _repository.delete(playlistId);
     state = state.where((playlist) => playlist.id != playlistId).toList();

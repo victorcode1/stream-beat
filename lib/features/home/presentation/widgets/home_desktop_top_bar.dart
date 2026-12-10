@@ -5,12 +5,16 @@ import 'package:flow_music/core/consts/enums.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
+import 'package:flow_music/features/home/presentation/controllers/home_search_scope.dart';
 import 'package:flow_music/features/home/presentation/providers/desktop_queue_rail.dart';
 import 'package:flow_music/features/home/presentation/providers/text_search.dart';
 import 'package:flow_music/features/playlists/presentation/widgets/playlist_actions.dart';
 import 'package:flow_music/features/search/data/search_history_repository.dart';
 import 'package:flow_music/features/search/presentation/controllers/search_history_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
+import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_account_button.dart';
+import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
+import 'package:flow_music/shared/voice_search/voice_search_button.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -19,16 +23,15 @@ class HomeDesktopTopBar extends ConsumerStatefulWidget {
   const HomeDesktopTopBar({
     super.key,
     required this.query,
-    required this.showSearch,
-    this.isRadioSection = false,
+    required this.searchScope,
+    this.onToggleMenu,
   });
 
   final ValueChanged<String> query;
-  final Future<void> Function() showSearch;
+  final HomeSearchScope? searchScope;
 
-  /// Estando en Radio o en el mapa, lo que se escribe filtra emisoras (la
-  /// pantalla de radio escucha el mismo controlador) en vez de buscar canciones.
-  final bool isRadioSection;
+  /// Abre o cierra el drawer de navegacion.
+  final VoidCallback? onToggleMenu;
 
   @override
   ConsumerState<HomeDesktopTopBar> createState() => _HomeDesktopTopBarState();
@@ -62,9 +65,10 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final searchController = ref.watch(searchProvider);
-    final searchHistory = widget.isRadioSection
-        ? const <String>[]
-        : ref.watch(searchHistoryControllerProvider);
+    final searchScope = widget.searchScope;
+    final searchHistory = searchScope == HomeSearchScope.music
+        ? ref.watch(searchHistoryControllerProvider)
+        : const <String>[];
     final playlistItem = ref.watch(songController).currentPlaylistItem;
     final railVisible = ref.watch(desktopQueueRailVisibleProvider);
     final searchFocused = _focusNode.hasFocus;
@@ -72,8 +76,9 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
     return Container(
       height: FlowDesktopTheme.topBarHeight,
       padding: const EdgeInsets.symmetric(horizontal: 22),
+      // Translúcida para que se vea el fondo de colores del tema de la app.
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLowest,
+        color: colors.surface.withValues(alpha: 0.32),
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       child: SafeArea(
@@ -87,6 +92,17 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (widget.onToggleMenu != null) ...[
+                      IconButton(
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).openAppDrawerTooltip,
+                        onPressed: widget.onToggleMenu,
+                        icon: const Icon(Icons.menu_rounded),
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: theme
@@ -104,65 +120,93 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Text(
-                      Variables.name.value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
+                    Flexible(
+                      child: Text(
+                        Variables.name.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            // Buscador como pastilla centrada. Enfocada se ensancha y toma el
-            // borde del acento, como en el mockup.
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOut,
-              width: searchFocused ? 460 : 440,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(
-                  FlowDesktopTheme.pillRadius,
+            // El contenedor dibuja el borde de foco de toda la barra.
+            if (searchScope != null)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOut,
+                width: 440,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(
+                    FlowDesktopTheme.pillRadius,
+                  ),
+                  border: Border.all(
+                    color: searchFocused ? colors.primary : colors.outline,
+                  ),
                 ),
-                border: Border.all(
-                  color: searchFocused ? colors.primary : colors.outline,
+                padding: const EdgeInsets.only(left: 16, right: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.search_rounded,
+                      color: searchFocused
+                          ? colors.primary
+                          : FlowDesktopTheme.faint(colors),
+                      size: 17,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: searchScope == HomeSearchScope.music
+                          ? _musicSearchAutocomplete(
+                              controller: searchController,
+                              history: searchHistory,
+                              theme: theme,
+                              colors: colors,
+                            )
+                          : _searchTextField(
+                              controller: searchController,
+                              theme: theme,
+                              colors: colors,
+                              hintText: searchScope.hintKey.tr(),
+                            ),
+                    ),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: searchController,
+                      builder: (context, value, _) {
+                        if (value.text.isEmpty) return const SizedBox.shrink();
+                        return IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: LocaleKeys.clear.tr(),
+                          icon: const Icon(Icons.close_rounded, size: 17),
+                          onPressed: () {
+                            searchController.clear();
+                            if (searchScope == HomeSearchScope.music) {
+                              widget.query('');
+                            }
+                            _focusNode.requestFocus();
+                          },
+                        );
+                      },
+                    ),
+                    VoiceSearchButton(
+                      key: ValueKey(searchScope),
+                      onResult: (text) => _applyVoiceSearch(
+                        searchController,
+                        searchScope,
+                        text,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              padding: const EdgeInsets.only(left: 16, right: 8),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.search_rounded,
-                    color: searchFocused
-                        ? colors.primary
-                        : FlowDesktopTheme.faint(colors),
-                    size: 17,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: widget.isRadioSection
-                        ? _searchTextField(
-                            controller: searchController,
-                            theme: theme,
-                            colors: colors,
-                            hintText: LocaleKeys.search_radio.tr(),
-                          )
-                        : _musicSearchAutocomplete(
-                            controller: searchController,
-                            history: searchHistory,
-                            theme: theme,
-                            colors: colors,
-                          ),
-                  ),
-                ],
-              ),
-            ),
             // Acciones a la derecha.
             Expanded(
               child: Align(
@@ -188,6 +232,11 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                           .read(desktopQueueRailVisibleProvider.notifier)
                           .toggle,
                     ),
+                    // Cuenta de YouTube Music, como junto al titulo en movil.
+                    if (youtubeAccountAvailable) ...[
+                      const SizedBox(width: 12),
+                      const YouTubeMusicAccountButton(),
+                    ],
                   ],
                 ),
               ),
@@ -196,6 +245,25 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
         ),
       ),
     );
+  }
+
+  void _applyVoiceSearch(
+    TextEditingController controller,
+    HomeSearchScope scope,
+    String text,
+  ) {
+    final query = normalizeSearchQuery(text);
+    if (query.isEmpty) return;
+    controller.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
+    if (scope == HomeSearchScope.music) {
+      unawaited(
+        ref.read(searchHistoryControllerProvider.notifier).record(query),
+      );
+      widget.query(query);
+    }
   }
 
   Widget _musicSearchAutocomplete({
@@ -372,6 +440,10 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
         hintText: hintText,
         filled: false,
         border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        contentPadding: EdgeInsets.zero,
         isDense: true,
         hintStyle: theme.textTheme.bodyMedium?.copyWith(
           color: colors.onSurfaceVariant.withValues(alpha: 0.7),

@@ -30,10 +30,8 @@ class RadioPlaylistsTab extends ConsumerWidget {
     return ListenableBuilder(
       listenable: searchController,
       builder: (context, _) {
-        final visible = pageController.filterPlaylists(
-          playlists,
-          searchController.text,
-        );
+        final query = searchController.text;
+        final visible = pageController.filterPlaylists(playlists, query);
 
         return ListView(
           padding: EdgeInsets.fromLTRB(
@@ -78,7 +76,11 @@ class RadioPlaylistsTab extends ConsumerWidget {
             if (visible.isEmpty)
               FavoritesEmptyState(
                 icon: Icons.queue_music_rounded,
-                message: LocaleKeys.empty_radio_playlists.tr(),
+                message:
+                    (query.trim().isEmpty
+                            ? LocaleKeys.empty_radio_playlists
+                            : LocaleKeys.no_results)
+                        .tr(),
                 colors: colors,
               )
             else

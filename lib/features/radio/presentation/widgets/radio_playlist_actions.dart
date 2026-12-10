@@ -3,6 +3,7 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/radio/data/models/radio_playlist.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_playlists_controller.dart';
+import 'package:flow_music/shared/widgets/playlist_picker_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -50,6 +51,7 @@ Future<void> showAddToRadioPlaylistFlow({
   final selectedPlaylistId = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (context) => _AddToRadioPlaylistSheet(playlists: playlists),
   );
   if (!context.mounted || selectedPlaylistId == null) return;
@@ -138,39 +140,38 @@ class _AddToRadioPlaylistSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
 
     return SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        children: [
-          Text(
-            LocaleKeys.add_to_radio_playlist.tr(),
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            leading: Icon(Icons.add_rounded, color: colors.primary),
-            title: Text(LocaleKeys.new_radio_playlist.tr()),
-            onTap: () => Navigator.of(context).pop(_createRadioPlaylistAction),
-          ),
-          const Divider(),
-          ...playlists.map(
-            (playlist) => ListTile(
-              leading: Icon(Icons.radio_rounded, color: colors.primary),
-              title: Text(
-                playlist.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+          children: [
+            Text(
+              LocaleKeys.add_to_radio_playlist.tr(),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
               ),
-              subtitle: Text(stationCountLabel(playlist.itemCount)),
-              onTap: () => Navigator.of(context).pop(playlist.id),
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            PlaylistPickerTile(
+              icon: Icons.add_rounded,
+              title: LocaleKeys.new_radio_playlist.tr(),
+              onTap: () =>
+                  Navigator.of(context).pop(_createRadioPlaylistAction),
+            ),
+            for (final playlist in playlists)
+              PlaylistPickerTile(
+                icon: Icons.radio_rounded,
+                title: playlist.name,
+                subtitle: stationCountLabel(playlist.itemCount),
+                onTap: () => Navigator.of(context).pop(playlist.id),
+              ),
+          ],
+        ),
       ),
     );
   }

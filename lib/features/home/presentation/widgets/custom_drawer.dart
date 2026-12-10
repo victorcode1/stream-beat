@@ -72,13 +72,8 @@ class CustomDrawer extends ConsumerWidget {
                   onTap: () => goTo('/favorites'),
                 ),
                 _DrawerMenuItem(
-                  icon: Icons.radio_rounded,
-                  title: LocaleKeys.radio.tr(),
-                  onTap: () => goTo('/radio'),
-                ),
-                _DrawerMenuItem(
                   icon: Icons.travel_explore_rounded,
-                  title: LocaleKeys.radio_map_explorer.tr(),
+                  title: LocaleKeys.radio_map_explorer_short.tr(),
                   onTap: () => goTo('/radio-map'),
                 ),
                 Padding(

@@ -52,7 +52,7 @@ class DesktopNowPlayingBar extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLowest,
+        color: colors.surfaceContainerLowest.withValues(alpha: 0.82),
         border: Border(top: BorderSide(color: colors.outline)),
       ),
       child: Column(

@@ -12,12 +12,16 @@ class LibraryPlaylistTile extends StatelessWidget {
     required this.onTap,
     required this.onShare,
     required this.onDelete,
+    this.onRename,
   });
 
   final Playlist playlist;
   final VoidCallback onTap;
   final VoidCallback onShare;
   final VoidCallback onDelete;
+
+  /// Mantener presionado (o clic derecho): cambiar el nombre.
+  final VoidCallback? onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +48,8 @@ class LibraryPlaylistTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: onTap,
+        onLongPress: onRename,
+        onSecondaryTap: onRename,
         // Fila plana, igual que las canciones: sin tarjeta ni borde.
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),

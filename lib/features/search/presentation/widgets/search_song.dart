@@ -5,6 +5,7 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/search/data/search_history_repository.dart';
 import 'package:flow_music/features/search/presentation/controllers/search_history_controller.dart';
 import 'package:flow_music/features/search/presentation/pages/list_search.dart';
+import 'package:flow_music/shared/voice_search/voice_search_button.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -68,6 +69,12 @@ class ViewSearchDelegate extends SearchDelegate<void> {
   @override
   List<Widget> buildActions(BuildContext context) {
     return [
+      VoiceSearchButton(
+        onResult: (text) {
+          query = text;
+          showResults(context);
+        },
+      ),
       if (query.isNotEmpty)
         IconButton(
           onPressed: () => query = '',

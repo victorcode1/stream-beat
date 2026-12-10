@@ -10,9 +10,11 @@ import 'package:flow_music/features/radio/data/radio_favorites_repository.dart';
 import 'package:flow_music/features/radio/data/radio_playlists_repository.dart';
 import 'package:flow_music/features/settings/data/settings_local_data_source.dart';
 import 'package:flow_music/features/settings/data/user_settings.dart';
+import 'package:flow_music/features/settings/presentation/controllers/auto_close_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 void main() {
   late Directory directory;
@@ -40,6 +42,22 @@ void main() {
   tearDown(() async {
     await Hive.close();
     await directory.delete(recursive: true);
+  });
+
+  test('auto-close is opt-in and restores the saved preference', () async {
+    final session = ProviderContainer();
+    addTearDown(session.dispose);
+    expect(session.read(autoCloseControllerProvider), isFalse);
+
+    final controller = session.read(autoCloseControllerProvider.notifier);
+    await controller.setEnabled(true);
+    expect(session.read(autoCloseControllerProvider), isTrue);
+
+    await Hive.box(settingsBoxName).close();
+    await Hive.openBox(settingsBoxName);
+    final reopenedSession = ProviderContainer();
+    addTearDown(reopenedSession.dispose);
+    expect(reopenedSession.read(autoCloseControllerProvider), isTrue);
   });
 
   test('keeps library and preferences on disk across restarts', () async {

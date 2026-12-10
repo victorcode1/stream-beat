@@ -471,6 +471,15 @@ class CustomTheme {
       brightness: brightness,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: Colors.transparent,
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStatePropertyAll(
+          colorScheme.primary.withValues(alpha: 0.8),
+        ),
+        thickness: const WidgetStatePropertyAll(4),
+        radius: Radius.circular(style == VisualStyle.carteles ? 1 : 4),
+        crossAxisMargin: 2,
+        mainAxisMargin: 2,
+      ),
       textTheme: _fontify(
         style: style,
         TextTheme(

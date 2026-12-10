@@ -48,3 +48,15 @@ double flowContentInset(BuildContext context) =>
 /// vacio al final.
 double flowListBottomInset(BuildContext context) =>
     useFlowDesktopShell(context) ? 32 : 100;
+
+/// Ancho maximo de una lista de canciones: en pantallas grandes las filas
+/// no se estiran de borde a borde.
+const double flowSongListMaxWidth = 860;
+
+/// Margen lateral de una lista de canciones: [minimum] en movil y, en
+/// pantallas anchas, lo necesario para centrarla en [flowSongListMaxWidth].
+/// Usar como padding del ListView deja la barra de scroll en el borde.
+double flowSongListInset(double width, {double minimum = 20}) {
+  final centered = (width - flowSongListMaxWidth) / 2;
+  return centered > minimum ? centered : minimum;
+}

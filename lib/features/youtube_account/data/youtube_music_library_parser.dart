@@ -18,6 +18,24 @@ class YouTubeMusicPlaylist {
 }
 
 /// Datos de la cuenta conectada para el avatar de la barra superior.
+/// Artista al que la cuenta esta suscrita.
+class YouTubeMusicArtist {
+  const YouTubeMusicArtist({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+    required this.thumbnailUrl,
+  });
+
+  /// Id del canal (`UC...`).
+  final String id;
+  final String name;
+
+  /// Suscriptores u otra linea secundaria que da YouTube.
+  final String subtitle;
+  final String thumbnailUrl;
+}
+
 class YouTubeMusicAccountInfo {
   const YouTubeMusicAccountInfo({
     required this.name,
@@ -131,6 +149,26 @@ class YouTubeMusicLibraryParser {
     );
   }
 
+  /// Entradas de una lista: `videoId` -> `playlistSetVideoId`, el id de la
+  /// entrada que YouTube pide para quitarla.
+  YouTubeMusicPage<MapEntry<String, String>> parsePlaylistEntries(
+    Object? data,
+  ) {
+    final roots = _findRoots(data, _trackRoots).toList();
+    final entries = <MapEntry<String, String>>[];
+    for (final item in _collect(roots, 'playlistItemData')) {
+      final videoId = item['videoId'];
+      final setVideoId = item['playlistSetVideoId'];
+      if (videoId is String && setVideoId is String) {
+        entries.add(MapEntry(videoId, setVideoId));
+      }
+    }
+    return YouTubeMusicPage(
+      List.unmodifiable(entries),
+      _findContinuation(roots),
+    );
+  }
+
   /// Filas del Inicio. El token sale solo de la lista de secciones: las filas
   /// no se paginan aqui.
   YouTubeMusicPage<YouTubeMusicHomeShelf> parseHome(Object? data) {
@@ -171,15 +209,36 @@ class YouTubeMusicLibraryParser {
   }
 
   /// Artistas a los que la cuenta esta suscrita
-  /// (`FEmusic_library_corpus_artists`), por su id de canal.
-  YouTubeMusicPage<String> parseSubscribedArtists(Object? data) {
+  /// (`FEmusic_library_corpus_artists`), sin repetidos.
+  YouTubeMusicPage<YouTubeMusicArtist> parseSubscribedArtists(Object? data) {
     final roots = _findRoots(data, _artistRoots).toList();
-    final ids = <String>{};
+    final artists = <String, YouTubeMusicArtist>{};
     for (final item in _collect(roots, 'musicResponsiveListItemRenderer')) {
       final id = _browseId(item['navigationEndpoint']);
-      if (id != null && id.startsWith('UC')) ids.add(id);
+      if (id == null || !id.startsWith('UC') || artists.containsKey(id)) {
+        continue;
+      }
+      final columns = item['flexColumns'];
+      String column(int index) {
+        if (columns is! List || columns.length <= index) return '';
+        final column = columns[index];
+        final renderer = column is Map
+            ? column['musicResponsiveListItemFlexColumnRenderer']
+            : null;
+        return _joinRuns(_runs(renderer is Map ? renderer['text'] : null));
+      }
+
+      artists[id] = YouTubeMusicArtist(
+        id: id,
+        name: column(0),
+        subtitle: column(1),
+        thumbnailUrl: _lastThumbnail(item['thumbnail']),
+      );
     }
-    return YouTubeMusicPage(List.unmodifiable(ids), _findContinuation(roots));
+    return YouTubeMusicPage(
+      List.unmodifiable(artists.values),
+      _findContinuation(roots),
+    );
   }
 
   /// Valor de `responseContext.serviceTrackingParams` con la clave [key].

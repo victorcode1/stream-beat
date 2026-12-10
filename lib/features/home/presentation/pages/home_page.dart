@@ -2,19 +2,18 @@ import 'package:flow_music/features/home/presentation/widgets/slow_playback_noti
 import 'package:flow_music/core/audio/now_playing_provider.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
-import 'package:flow_music/features/radio/presentation/widgets/radio_search_delegate.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_page_controller.dart';
+import 'package:flow_music/features/home/presentation/controllers/home_search_scope.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_view_controller.dart';
 import 'package:flow_music/features/home/presentation/widgets/home_desktop_sidebar.dart';
 import 'package:flow_music/features/home/presentation/widgets/home_desktop_top_bar.dart';
 import 'package:flow_music/features/home/presentation/widgets/home_mobile_app_bar.dart';
 import 'package:flow_music/features/home/presentation/widgets/home_mobile_bottom_bar.dart';
 import 'package:flow_music/features/home/presentation/widgets/home_page_content.dart';
-import 'package:flow_music/features/search/presentation/widgets/search_song.dart';
 import 'package:flow_music/features/song/presentation/widgets/mini_player.dart';
 import 'package:flow_music/features/song/presentation/widgets/modern_player_hero.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
-import 'package:flutter/material.dart' hide SearchDelegate;
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -29,15 +28,25 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   final _pageController = const HomePageController();
+  final _desktopScaffoldKey = GlobalKey<ScaffoldState>();
   String? _lastRoutePath;
+
+  void _toggleDesktopMenu() {
+    final scaffold = _desktopScaffoldKey.currentState;
+    if (scaffold == null) return;
+    if (scaffold.isDrawerOpen) {
+      scaffold.closeDrawer();
+    } else {
+      scaffold.openDrawer();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final viewState = ref.watch(homeViewProvider);
     final viewCtr = ref.read(homeViewProvider.notifier);
     final currentPath = GoRouterState.of(context).uri.path;
-    // Radio y mapa comparten el shell, pero su busqueda es de emisoras.
-    final isRadioSection =
-        currentPath == '/radio' || currentPath == '/radio-map';
+    final searchScope = HomeSearchScope.forPath(currentPath);
     final previousPath = _lastRoutePath;
     _lastRoutePath = currentPath;
     _pageController.clearSearchOnRouteChange(
@@ -80,9 +89,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (useFlowDesktopShell(context)) {
       // Estructura del mockup StreamBeat: barra superior a todo lo ancho, y
       // debajo la fila [sidebar | contenido]. El contenido pinta una
-      // superficie opaca para que el fondo ambiente (con tinte de acento) no
-      // se filtre en la zona central — el escritorio queda plano y oscuro como
-      // el diseno.
+      // superficie translúcida para integrar el planeta de fondo.
       //
       // `FlowDesktopTheme` re-tinta las superficies al negro azulado del
       // rediseno. Se aplica aqui, envolviendo solo esta rama, para que el shell
@@ -98,31 +105,31 @@ class _HomePageState extends ConsumerState<HomePage> {
                 children: [
                   HomeDesktopTopBar(
                     query: viewCtr.setQuery,
-                    isRadioSection: isRadioSection,
-                    showSearch: () async {
-                      await showSearch(
-                        context: context,
-                        delegate: isRadioSection
-                            ? RadioSearchDelegate()
-                            : ViewSearchDelegate(),
-                      );
-                    },
+                    searchScope: searchScope,
+                    onToggleMenu: _toggleDesktopMenu,
                   ),
+                  // La navegacion vive en un drawer que se despliega bajo la
+                  // barra superior, asi el contenido usa todo el ancho.
                   Expanded(
-                    child: Row(
-                      children: [
-                        const HomeDesktopSidebar(),
-                        Expanded(
-                          child: ColoredBox(
-                            color: colors.surface,
-                            child: HomePageContent(
-                              viewState: viewState,
-                              viewController: viewCtr,
-                              child: widget.child,
-                            ),
-                          ),
+                    child: Scaffold(
+                      key: _desktopScaffoldKey,
+                      backgroundColor: Colors.transparent,
+                      drawerScrimColor: Colors.black.withValues(alpha: 0.4),
+                      drawer: const Drawer(
+                        width: FlowDesktopTheme.sidebarWidth,
+                        backgroundColor: Colors.transparent,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(),
+                        child: HomeDesktopSidebar(),
+                      ),
+                      body: ColoredBox(
+                        color: colors.surface.withValues(alpha: 0.32),
+                        child: HomePageContent(
+                          viewState: viewState,
+                          viewController: viewCtr,
+                          child: widget.child,
                         ),
-                      ],
+                      ),
                     ),
                   ),
                   const SlowPlaybackNotice(),
@@ -143,13 +150,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       // Configuracion ya trae su propia cabecera movil. La mantenemos dentro
       // de este shell para que la barra inferior no desaparezca al cambiar de
       // seccion, pero evitamos dibujar dos app bars.
-      appBar: currentPath == '/settings'
+      appBar: searchScope == null
           ? null
           : HomeMobileAppBar(
               query: viewCtr.setQuery,
               showNowPlayingDetails: showNowPlayingDetails,
               showMiniPlayer: showMiniPlayer,
-              isRadioSection: isRadioSection,
+              key: ValueKey(currentPath),
+              searchScope: searchScope,
               // Lista de categoria / busqueda abierta dentro del propio shell:
               // la flecha la cierra y devuelve las sugerencias.
               showBack:
@@ -175,7 +183,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     // Con el reproductor abierto toda la pantalla pasa a oscuro (barra
     // superior, inferior y hora del sistema), sea cual sea el estilo.
     return ColoredBox(
-      color: const Color(0xFF0B0B0C),
+      color: const Color(0x990B0B0C),
       child: Theme(data: playerOnDarkTheme(Theme.of(context)), child: shell),
     );
   }

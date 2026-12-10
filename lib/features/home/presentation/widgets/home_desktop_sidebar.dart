@@ -1,9 +1,12 @@
+import 'dart:ui';
+
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flow_music/core/routes/routes.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/theme/flow_cover_gradients.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_page_controller.dart';
+import 'package:flow_music/features/home/presentation/controllers/home_view_controller.dart';
+import 'package:flow_music/features/home/presentation/providers/text_search.dart';
 import 'package:flow_music/features/library/presentation/pages/library_playlist_detail_page.dart';
 import 'package:flow_music/features/playlists/data/playlist.dart';
 import 'package:flow_music/features/playlists/presentation/controllers/playlists_controller.dart';
@@ -12,7 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// Sidebar fija para la variante desktop del home.
+/// Drawer de navegacion para la variante desktop del home.
 ///
 /// Sigue el riel del mockup "StreamBeat — Rediseño": navegacion arriba, las
 /// playlists del usuario en medio (scrollean cuando no caben) y Configuracion
@@ -24,19 +27,58 @@ class HomeDesktopSidebar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final route = ref.read(routeProvider);
-    final currentPath = const HomePageController().navigationPath(
-      currentPath: GoRouterState.of(context).uri.path,
+    const pageController = HomePageController();
+    final routePath = GoRouterState.of(context).uri.path;
+    final currentPath = pageController.navigationPath(
+      currentPath: routePath,
       basePath: GoRouter.of(
         context,
       ).routerDelegate.currentConfiguration.uri.path,
     );
     final playlists = ref.watch(playlistsControllerProvider);
 
+    void navigateTo(String path) {
+      Scaffold.maybeOf(context)?.closeDrawer();
+      final viewController = ref.read(homeViewProvider.notifier);
+      pageController.navigateToTab(
+        currentPath: routePath,
+        targetPath: path,
+        searchController: ref.read(searchProvider),
+        setQuery: viewController.setQuery,
+        navigateTo: context.go,
+      );
+    }
+
+    // Vidrio esmerilado con el tinte del acento, para que el drawer tome el
+    // tema de la app sin perder legibilidad sobre el contenido.
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        child: _sidebarBody(
+          context,
+          colors,
+          currentPath,
+          playlists,
+          navigateTo,
+        ),
+      ),
+    );
+  }
+
+  Widget _sidebarBody(
+    BuildContext context,
+    ColorScheme colors,
+    String currentPath,
+    List<Playlist> playlists,
+    void Function(String) navigateTo,
+  ) {
     return Container(
       width: FlowDesktopTheme.sidebarWidth,
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLowest,
+        color: Color.alphaBlend(
+          colors.primary.withValues(alpha: 0.06),
+          colors.surface.withValues(alpha: 0.72),
+        ),
         border: Border(right: BorderSide(color: colors.outlineVariant)),
       ),
       child: SafeArea(
@@ -50,37 +92,31 @@ class HomeDesktopSidebar extends ConsumerWidget {
                 icon: Icons.home_rounded,
                 label: LocaleKeys.home.tr(),
                 selected: currentPath == '/home',
-                onTap: () => route.go('/home'),
+                onTap: () => navigateTo('/home'),
               ),
               _HomeDesktopNavItem(
                 icon: Icons.library_music_rounded,
                 label: LocaleKeys.library.tr(),
                 selected: currentPath == '/library',
-                onTap: () => route.go('/library'),
+                onTap: () => navigateTo('/library'),
               ),
               _HomeDesktopNavItem(
                 icon: Icons.favorite_rounded,
                 label: LocaleKeys.favorites.tr(),
                 selected: currentPath == '/favorites',
-                onTap: () => route.go('/favorites'),
-              ),
-              _HomeDesktopNavItem(
-                icon: Icons.radio_rounded,
-                label: LocaleKeys.radio.tr(),
-                selected: currentPath == '/radio',
-                onTap: () => route.go('/radio'),
+                onTap: () => navigateTo('/favorites'),
               ),
               _HomeDesktopNavItem(
                 icon: Icons.travel_explore_rounded,
-                label: LocaleKeys.radio_map_explorer.tr(),
+                label: LocaleKeys.radio_map_explorer_short.tr(),
                 selected: currentPath == '/radio-map',
-                onTap: () => route.go('/radio-map'),
+                onTap: () => navigateTo('/radio-map'),
               ),
               const _SidebarDivider(),
               Expanded(
                 child: _SidebarPlaylists(
                   playlists: playlists,
-                  onOpenLibrary: () => route.go('/library'),
+                  onOpenLibrary: () => navigateTo('/library'),
                 ),
               ),
               const _SidebarDivider(),
@@ -88,7 +124,7 @@ class HomeDesktopSidebar extends ConsumerWidget {
                 icon: Icons.settings_rounded,
                 label: LocaleKeys.settings.tr(),
                 selected: currentPath == '/settings',
-                onTap: () => route.go('/settings'),
+                onTap: () => navigateTo('/settings'),
               ),
             ],
           ),
@@ -223,12 +259,15 @@ class _SidebarPlaylistRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) =>
-                  LibraryPlaylistDetailPage(playlistId: playlist.id),
-            ),
-          ),
+          onTap: () {
+            Scaffold.maybeOf(context)?.closeDrawer();
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    LibraryPlaylistDetailPage(playlistId: playlist.id),
+              ),
+            );
+          },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Row(

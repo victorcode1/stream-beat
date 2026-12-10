@@ -6,11 +6,14 @@ import 'package:flow_music/features/youtube_account/data/youtube_music_library_p
 import 'package:flow_music/features/youtube_account/data/youtube_music_sync.dart';
 import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_account_controller.dart';
 import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_sync_controller.dart';
+import 'package:flow_music/features/youtube_account/presentation/pages/youtube_music_artists_page.dart';
 import 'package:flow_music/features/youtube_account/presentation/pages/youtube_music_login_page.dart';
+import 'package:flow_music/features/youtube_account/presentation/pages/youtube_music_playlist_page.dart';
 import 'package:flow_music/features/youtube_account/presentation/widgets/connect_youtube_music_dialog.dart';
 import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_avatar.dart';
 import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_sync_action.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -68,7 +71,7 @@ class _AccountSheet extends ConsumerWidget {
             if (expired) ...[
               _ExpiredCard(host: host),
             ] else ...[
-              const _SheetGroup(child: _Stats()),
+              _SheetGroup(child: _Stats(host: host)),
             ],
             const SizedBox(height: _groupGap),
             _SheetGroup(
@@ -441,7 +444,16 @@ class _ExpiredCard extends StatelessWidget {
 /// copia guardada en la ultima sincronizacion; los artistas se piden a
 /// YouTube al abrir la hoja.
 class _Stats extends ConsumerWidget {
-  const _Stats();
+  const _Stats({required this.host});
+
+  /// Pantalla bajo la hoja: desde ella se navega al cerrar la hoja.
+  final BuildContext host;
+
+  /// Cierra la hoja y abre [page] desde la pantalla de abajo.
+  void _open(BuildContext context, Widget page) {
+    Navigator.of(context).pop();
+    Navigator.of(host).push(MaterialPageRoute(builder: (_) => page));
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -467,11 +479,27 @@ class _Stats extends ConsumerWidget {
             _Stat(
               value: synced ? '$playlists' : '—',
               label: LocaleKeys.yt_account_stat_playlists.tr(),
+              // Las listas de la cuenta viven en Biblioteca › YouTube.
+              onTap: synced
+                  ? () {
+                      Navigator.of(context).pop();
+                      GoRouter.of(host).go('/library');
+                    }
+                  : null,
             ),
             VerticalDivider(width: 1, thickness: 0.5, color: divider),
             _Stat(
               value: synced && liked != null ? '${liked.tracks.length}' : '—',
               label: LocaleKeys.yt_account_stat_likes.tr(),
+              onTap: liked == null
+                  ? null
+                  : () => _open(
+                      context,
+                      YouTubeMusicPlaylistPage(
+                        playlist: liked.playlist,
+                        savedTracks: liked.tracks,
+                      ),
+                    ),
             ),
             VerticalDivider(width: 1, thickness: 0.5, color: divider),
             _Stat(
@@ -481,6 +509,9 @@ class _Stats extends ConsumerWidget {
                 error: (_, _) => '—',
               ),
               label: LocaleKeys.yt_account_stat_artists.tr(),
+              onTap: artists.value == null
+                  ? null
+                  : () => _open(context, const YouTubeMusicArtistsPage()),
             ),
           ],
         ),
@@ -490,38 +521,52 @@ class _Stats extends ConsumerWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
+  const _Stat({required this.value, required this.label, this.onTap});
 
   final String value;
   final String label;
+
+  /// Abre lo que cuenta; null si todavia no hay datos.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: _content(theme),
+        ),
       ),
+    );
+  }
+
+  Widget _content(ThemeData theme) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

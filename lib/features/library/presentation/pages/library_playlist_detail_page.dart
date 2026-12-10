@@ -42,6 +42,17 @@ class LibraryPlaylistDetailPage extends ConsumerWidget {
         ),
         actions: [
           IconButton(
+            tooltip: LocaleKeys.rename_playlist.tr(),
+            onPressed: () async {
+              final name = await askNewPlaylistName(context, playlist.name);
+              if (name == null) return;
+              await ref
+                  .read(playlistsControllerProvider.notifier)
+                  .rename(playlist.id, name);
+            },
+            icon: const Icon(Icons.edit_rounded),
+          ),
+          IconButton(
             tooltip: LocaleKeys.share.tr(),
             onPressed: () => pageController.sharePlaylist(playlist),
             icon: const Icon(Icons.ios_share_rounded),

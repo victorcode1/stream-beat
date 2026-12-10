@@ -24,8 +24,11 @@ Future<void> playRadioStation({
   int? index,
 }) async {
   if (!station.isPlayable) return;
+  final controller = ref.read(radioQueueControllerProvider.notifier);
   if (queue != null && index != null) {
-    ref.read(radioQueueControllerProvider.notifier).enqueue(queue, index);
+    controller.enqueue(queue, index);
+  } else {
+    controller.enqueue([station], 0);
   }
   await _resolveAndPlay(context: context, ref: ref, station: station);
 }
@@ -56,12 +59,26 @@ Future<void> _resolveAndPlay({
   required RadioStation station,
 }) async {
   final repository = RadioBrowserRepository();
+  final queue = ref.read(radioQueueControllerProvider.notifier);
+  final song = ref.read(songController);
+  final history = ref.read(playbackHistoryControllerProvider.notifier);
+  final request = queue.beginPlaybackRequest();
   try {
-    final streamUrl = await repository.countClickAndResolveUrl(station);
-    final artUrl = await repository.resolveArtworkUrl(station);
-    // Tear down any active YouTube video controller first — otherwise its
-    // own audio track keeps playing on top of the radio stream.
-    await ref.read(songController).clearSongPlayback();
+    final artwork = repository
+        .resolveArtworkUrl(station)
+        .timeout(const Duration(seconds: 3), onTimeout: () => null);
+    final streamUrl = await repository
+        .countClickAndResolveUrl(station)
+        .timeout(
+          const Duration(seconds: 5),
+          onTimeout: () => station.streamUrl,
+        );
+    final artUrl = await artwork;
+    if (!queue.isCurrentPlaybackRequest(request)) return;
+    if (song.currentVideoId != null) {
+      await song.clearSongPlayback();
+      if (!queue.isCurrentPlaybackRequest(request)) return;
+    }
     await flowAudioHandler.playUrl(
       url: streamUrl,
       id: station.stationUuid.isEmpty ? streamUrl : station.stationUuid,
@@ -73,20 +90,19 @@ Future<void> _resolveAndPlay({
       ].join(' · '),
       artUrl: artUrl,
     );
-    await ref
-        .read(playbackHistoryControllerProvider.notifier)
-        .recordRadio(
-          stationId: station.stationUuid.isEmpty
-              ? station.streamUrl
-              : station.stationUuid,
-          name: station.name,
-          country: station.country,
-          artworkUrl: artUrl ?? '',
-        );
-  } catch (_) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(LocaleKeys.radio_play_error.tr())),
+    if (!queue.isCurrentPlaybackRequest(request)) return;
+    await history.recordRadio(
+      stationId: station.stationUuid.isEmpty
+          ? station.streamUrl
+          : station.stationUuid,
+      name: station.name,
+      country: station.country,
+      artworkUrl: artUrl ?? '',
     );
+  } catch (_) {
+    if (!context.mounted || !queue.isCurrentPlaybackRequest(request)) return;
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(LocaleKeys.radio_play_error.tr())));
   }
 }
