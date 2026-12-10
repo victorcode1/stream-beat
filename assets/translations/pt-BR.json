@@ -375,5 +375,7 @@
   "visual_style_mola_desc": "Camadas de cor sobre preto, como uma mola guna.",
   "visual_style_clasico_desc": "O design de sempre, com sua cor de destaque.",
   "visual_style_monocromo_desc": "Cinzas finos e um único destaque.",
-  "visual_style_carteles_desc": "Flúor sobre preto, como cartazes de baile."
+  "visual_style_carteles_desc": "Flúor sobre preto, como cartazes de baile.",
+  "particle_background": "Esfera de partículas",
+  "particle_background_subtitle": "Fundo animado. Desative para economizar bateria."
 }

@@ -3,6 +3,7 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/monetization/presentation/widgets/monetization_settings_card.dart';
 import 'package:flow_music/features/settings/presentation/controllers/accent_color_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/settings_page_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
 import 'package:flow_music/features/settings/presentation/pages/station_rights_page.dart';
@@ -32,6 +33,7 @@ class SettingsDesktopContent extends ConsumerWidget {
     final accent = ref.watch(accentColorControllerProvider);
     final accentController = ref.read(accentColorControllerProvider.notifier);
     final autoplayEnabled = ref.watch(autoplayEnabledControllerProvider);
+    final particleSphere = ref.watch(particleSphereEnabledProvider);
     final autoplayController = ref.read(
       autoplayEnabledControllerProvider.notifier,
     );
@@ -108,6 +110,18 @@ class SettingsDesktopContent extends ConsumerWidget {
                         trailing: Switch.adaptive(
                           value: autoplayEnabled,
                           onChanged: autoplayController.setEnabled,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SettingsWebCard(
+                        icon: Icons.blur_on_rounded,
+                        title: LocaleKeys.particle_background.tr(),
+                        subtitle: LocaleKeys.particle_background_subtitle.tr(),
+                        trailing: Switch.adaptive(
+                          value: particleSphere,
+                          onChanged: ref
+                              .read(particleSphereEnabledProvider.notifier)
+                              .setEnabled,
                         ),
                       ),
                       const SizedBox(height: 14),

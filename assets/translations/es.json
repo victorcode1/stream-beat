@@ -375,5 +375,7 @@
   "visual_style_mola_desc": "Capas de color sobre negro, como una mola guna.",
   "visual_style_clasico_desc": "El diseño de siempre, con tu color de acento.",
   "visual_style_monocromo_desc": "Grises finos y un solo acento.",
-  "visual_style_carteles_desc": "Flúor sobre negro, como los afiches de baile."
+  "visual_style_carteles_desc": "Flúor sobre negro, como los afiches de baile.",
+  "particle_background": "Esfera de partículas",
+  "particle_background_subtitle": "Fondo animado. Apágalo para ahorrar batería."
 }

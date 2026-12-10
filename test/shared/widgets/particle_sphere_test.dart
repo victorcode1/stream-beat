@@ -1,0 +1,58 @@
+import 'package:flow_music/shared/widgets/particle_sphere.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> _frames(WidgetTester tester, int count) async {
+  for (var i = 0; i < count; i++) {
+    await tester.pump(const Duration(milliseconds: 17));
+  }
+}
+
+void main() {
+  testWidgets('la esfera se vuelve planeta y regresa al salir', (tester) async {
+    final onRadio = ValueNotifier(false);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Stack(
+          children: [
+            const ParticleSphere(particleCount: 200),
+            ValueListenableBuilder<bool>(
+              valueListenable: onRadio,
+              builder: (context, radio, _) => radio
+                  ? const Center(
+                      child: SizedBox.square(
+                        dimension: 200,
+                        child: PlanetMorphAnchor(
+                          child: ColoredBox(color: Colors.teal),
+                        ),
+                      ),
+                    )
+                  : const SizedBox(),
+            ),
+          ],
+        ),
+      ),
+    );
+    final sphere = find.descendant(
+      of: find.byType(ParticleSphere),
+      matching: find.byType(CustomPaint),
+    );
+    expect(sphere, findsOneWidget);
+
+    // Entra a Radios: el planeta avisa y la esfera termina escondida.
+    onRadio.value = true;
+    await _frames(tester, 90);
+    expect(particlePlanetTarget.value, isNotNull);
+    expect(sphere, findsNothing);
+
+    // Sale de Radios: sin excepciones y la esfera vuelve a pintarse.
+    onRadio.value = false;
+    await _frames(tester, 3);
+    expect(tester.takeException(), isNull);
+    expect(particlePlanetTarget.value, isNull);
+    expect(sphere, findsOneWidget);
+    await _frames(tester, 90);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+}

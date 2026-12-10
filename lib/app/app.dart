@@ -11,7 +11,11 @@ import 'package:flow_music/features/account/presentation/providers/local_user_da
 import 'package:flow_music/features/settings/data/settings_local_data_source.dart';
 import 'package:flow_music/features/daily_recommendations/presentation/widgets/daily_recommendation_listener.dart';
 import 'package:flow_music/features/monetization/presentation/widgets/subscription_promo_listener.dart';
+import 'package:flow_music/features/radio/presentation/widgets/particles_fly.dart';
+import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/shared/widgets/flow_ambient_background.dart';
+import 'package:flow_music/shared/widgets/particle_sphere.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -26,6 +30,9 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
   late final MainAppController _appController;
   int _lastAppliedLocalRevision = 0;
 
+  /// Mouse o dedo sobre la app, para que la esfera de particulas reaccione.
+  final _spherePointer = ValueNotifier<Offset?>(null);
+
   @override
   void initState() {
     super.initState();
@@ -38,6 +45,7 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _appController.dispose();
+    _spherePointer.dispose();
     super.dispose();
   }
 
@@ -77,9 +85,12 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
         return SubscriptionPromoListener(
           child: DailyRecommendationListener(
             child: FlowAmbientBackground(
-              child: ScaffoldMessenger(
-                key: controller.scaffoldMessage,
-                child: child ?? const SizedBox(),
+              child: _FixedBackground(
+                pointer: _spherePointer,
+                child: ScaffoldMessenger(
+                  key: controller.scaffoldMessage,
+                  child: child ?? const SizedBox(),
+                ),
               ),
             ),
           ),
@@ -110,5 +121,84 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
     return parts.length > 1
         ? Locale(parts.first, parts[1])
         : Locale(parts.first);
+  }
+}
+
+/// Fondo fijo de la app, igual en todas las pantallas y sin desmontarse al
+/// navegar: solo cambia el contenido de arriba. Capas, de abajo arriba:
+/// esfera de particulas, red de particulas y la app.
+class _FixedBackground extends ConsumerWidget {
+  const _FixedBackground({required this.pointer, required this.child});
+
+  final ValueNotifier<Offset?> pointer;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return _PointerTracker(
+      pointer: pointer,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ParticleSphere(
+            key: const ValueKey('particle-sphere'),
+            pointer: pointer,
+            visible: ref.watch(particleSphereEnabledProvider),
+            // Menos puntos en el telefono: menos trabajo.
+            particleCount: compact ? 2000 : 4500,
+            opacity: dark ? 0.5 : 0.7,
+            paused: reduceMotion,
+          ),
+          RepaintBoundary(
+            key: const ValueKey('particle-net'),
+            child: IgnorePointer(
+              child: ParticlesFly(
+                numberOfParticles: compact ? 96 : 132,
+                speedOfParticles: 0.2,
+                maxParticleSize: dark ? 1.55 : 1.6,
+                intensity: dark ? 1 : 1.45,
+                paused: reduceMotion,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// Sigue el mouse o el dedo sin quitarle los toques a la app: solo escucha.
+class _PointerTracker extends StatelessWidget {
+  const _PointerTracker({required this.pointer, required this.child});
+
+  final ValueNotifier<Offset?> pointer;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    void follow(PointerEvent event) => pointer.value = event.position;
+    void release(PointerEvent event) {
+      // El mouse sigue encima al soltar; el dedo no.
+      if (event.kind != PointerDeviceKind.mouse) pointer.value = null;
+    }
+
+    return MouseRegion(
+      opaque: false,
+      onExit: (_) => pointer.value = null,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: follow,
+        onPointerMove: follow,
+        onPointerHover: follow,
+        onPointerUp: release,
+        onPointerCancel: release,
+        child: child,
+      ),
+    );
   }
 }

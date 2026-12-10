@@ -17,10 +17,11 @@ import 'package:flow_music/features/radio/data/repositories/radio_browser_reposi
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
 import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
-import 'package:flow_music/features/radio/presentation/widgets/particles_fly.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
 import 'package:flow_music/features/radio/presentation/widgets/station_links.dart';
+import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/shared/widgets/optimized_network_image.dart';
+import 'package:flow_music/shared/widgets/particle_sphere.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -124,8 +125,11 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   static const _locationZoom = 5.65;
   static const _maxVisibleCountries = 14;
   static const _stationsPerCountry = 30;
-  static const _sheetInitialChildSize = 0.34;
-  static const _sheetMinChildSize = 0.22;
+  // La lista de emisoras arranca escondida (solo asoma su cabecera): se
+  // abre al elegir un pais y se vuelve a esconder al elegir una emisora.
+  static const _sheetInitialChildSize = 0.15;
+  static const _sheetMinChildSize = 0.15;
+  static const _sheetCountrySize = 0.56;
   static const _sheetMaxChildSize = 0.74;
 
   final RadioBrowserRepository _repository = RadioBrowserRepository();
@@ -133,6 +137,10 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
       CountryCatalogRepository();
   final LocationService _locationService = const LocationService();
   final MapController _mapController = MapController();
+  final _sheetController = DraggableScrollableController();
+
+  /// El usuario movio el mapa o eligio un pais: se muestra «Volver al mundo».
+  bool _awayFromWorld = false;
   late final TextEditingController _searchController;
   final Map<String, List<RadioStation>> _countryStationCache = {};
   final Map<String, Future<List<RadioStation>>> _pendingCountryLoads = {};
@@ -186,6 +194,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     _repository.close();
     _countryCatalogRepository.close();
     _mapController.dispose();
+    _sheetController.dispose();
     super.dispose();
   }
 
@@ -316,6 +325,9 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   }
 
   void _onPositionChanged(MapCamera camera, bool hasGesture) {
+    if (hasGesture && !_awayFromWorld && mounted) {
+      setState(() => _awayFromWorld = true);
+    }
     if ((camera.zoom - _mapZoom).abs() >= 0.05 && mounted) {
       setState(() => _mapZoom = camera.zoom);
     }
@@ -501,6 +513,8 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   }) async {
     final token = ++_loadToken;
     if (moveMap) _moveToCountry(country);
+    _awayFromWorld = true;
+    _showStations(_sheetCountrySize);
 
     setState(() {
       _selectedCountry = country;
@@ -532,7 +546,35 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     _mapController.move(LatLng(country.latitude, country.longitude), zoom);
   }
 
+  /// Sube la lista de emisoras hasta [size] (fraccion de la pantalla).
+  void _showStations(double size) {
+    if (!_sheetController.isAttached || _sheetController.size >= size) return;
+    unawaited(
+      _sheetController.animateTo(
+        size,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  /// Esconde la lista de emisoras: la baja hasta su cabecera.
+  void _hideStations() {
+    if (!_sheetController.isAttached ||
+        _sheetController.size <= _sheetMinChildSize) {
+      return;
+    }
+    unawaited(
+      _sheetController.animateTo(
+        _sheetMinChildSize,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   void _resetWorld() {
+    setState(() => _awayFromWorld = false);
     _searchController.clear();
     _selectedCountry = null;
     _mapController.move(_initialCenter, _initialZoom);
@@ -570,6 +612,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   Future<void> _selectStation(RadioStation station) async {
     final isCurrentStation = _stationPlaybackId(station) == _playingStationUuid;
     if (isCurrentStation && _playerState == PlayerState.playing) return;
+    _hideStations();
     await _playStation(station);
   }
 
@@ -634,124 +677,115 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
         .clamp(150.0, 220.0);
     final sheetBottomInset = mediaQuery.padding.bottom;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            colors.surfaceContainerLowest,
-            colors.surfaceContainerLowest,
-            colors.primary.withValues(alpha: 0.22),
-          ],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-      ),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ParticlesFly(
-                  numberOfParticles: isDark ? 132 : 126,
-                  speedOfParticles: 0.2,
-                  maxParticleSize: isDark ? 1.55 : 1.6,
-                  intensity: isDark ? 1 : 1.45,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0, 0.08),
-                      radius: 1.05,
-                      colors: [
-                        colors.primary.withValues(alpha: isDark ? 0.08 : 0.12),
-                        Colors.transparent,
-                        colors.secondary.withValues(
-                          alpha: isDark ? 0.02 : 0.06,
-                        ),
-                      ],
-                      stops: const [0.0, 0.52, 1.0],
-                    ),
+    // Sin fondo propio: debajo se ve el fondo fijo de la app (esfera y red
+    // de particulas), que asi se transforma en el planeta.
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, 0.08),
+                    radius: 1.05,
+                    colors: [
+                      colors.primary.withValues(alpha: isDark ? 0.08 : 0.12),
+                      Colors.transparent,
+                      colors.secondary.withValues(alpha: isDark ? 0.02 : 0.06),
+                    ],
+                    stops: const [0.0, 0.52, 1.0],
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.only(
-                bottom: reservedSheetHeight + sheetBottomInset,
-              ),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final title = Text(
-                          LocaleKeys.radio_map_explorer.tr(),
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w900,
-                            color: colors.onSurface,
-                          ),
-                        );
-                        final resetButton = TextButton.icon(
-                          onPressed: _resetWorld,
-                          icon: const Icon(Icons.public_rounded),
-                          label: Text(LocaleKeys.radio_map_back_world.tr()),
-                          style: TextButton.styleFrom(
-                            foregroundColor: colors.primary,
-                            textStyle: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
+          ),
+          Padding(
+            padding: EdgeInsets.only(
+              bottom: reservedSheetHeight + sheetBottomInset,
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final title = Text(
+                        LocaleKeys.radio_map_explorer.tr(),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          color: colors.onSurface,
+                        ),
+                      );
+                      final resetButton = AnimatedOpacity(
+                        // Solo aparece al alejarse de la vista del mundo.
+                        opacity: _awayFromWorld ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: IgnorePointer(
+                          ignoring: !_awayFromWorld,
+                          child: TextButton.icon(
+                            onPressed: _resetWorld,
+                            icon: const Icon(Icons.public_rounded),
+                            label: Text(LocaleKeys.radio_map_back_world.tr()),
+                            style: TextButton.styleFrom(
+                              foregroundColor: colors.primary,
+                              textStyle: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                        );
-                        if (constraints.maxWidth < 560) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              title,
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: resetButton,
-                              ),
-                            ],
-                          );
-                        }
-                        return Row(
+                        ),
+                      );
+                      if (constraints.maxWidth < 560) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(child: title),
-                            resetButton,
+                            title,
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: resetButton,
+                            ),
                           ],
                         );
-                      },
-                    ),
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: title),
+                          resetButton,
+                        ],
+                      );
+                    },
                   ),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        const SizedBox(height: 4),
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final maxGlobeSize = math
-                                  .min(
-                                    constraints.maxWidth - 24,
-                                    constraints.maxHeight - 8,
-                                  )
-                                  .clamp(0.0, 620.0);
-                              final globeSize = maxGlobeSize >= 260
-                                  ? maxGlobeSize
-                                  : math.max(0.0, maxGlobeSize);
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 4),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final maxGlobeSize = math
+                                .min(
+                                  constraints.maxWidth - 24,
+                                  constraints.maxHeight - 8,
+                                )
+                                .clamp(0.0, 620.0);
+                            final globeSize = maxGlobeSize >= 260
+                                ? maxGlobeSize
+                                : math.max(0.0, maxGlobeSize);
 
-                              return Align(
-                                alignment: Alignment.topCenter,
-                                child: SizedBox.square(
-                                  dimension: globeSize,
+                            return Align(
+                              alignment: Alignment.topCenter,
+                              child: SizedBox.square(
+                                dimension: globeSize,
+                                // Las particulas de la esfera se
+                                // convierten en el planeta.
+                                child: PlanetMorphAnchor(
+                                  delay: ref.read(particleSphereEnabledProvider)
+                                      ? const Duration(milliseconds: 650)
+                                      : Duration.zero,
                                   child: _GlobeMap(
                                     mapController: _mapController,
                                     markers: _buildMarkers(context),
@@ -759,61 +793,62 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                                     onPositionChanged: _onPositionChanged,
                                   ),
                                 ),
-                              );
-                            },
-                          ),
+                              ),
+                            );
+                          },
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: _StationsSheet(
+              stations: _stationsForSheet,
+              visibleCountries: _visibleCountries,
+              selectedCountry: _selectedCountry,
+              title: _sheetTitle,
+              activeStation: _activeStation(favoriteStations),
+              favoriteStations: favoriteStations,
+              isLoading: _isLoadingStations,
+              errorMessage: _errorMessage,
+              isSearching: _isSearching,
+              sheetController: _sheetController,
+              initialChildSize: _sheetInitialChildSize,
+              minChildSize: _sheetMinChildSize,
+              maxChildSize: _sheetMaxChildSize,
+              onRetry: () =>
+                  _loadCountriesForCamera(_mapController.camera, force: true),
+              playingStationUuid: _playingStationUuid,
+              playerState: _playerState,
+              isLoadingPlayback: _isLoadingPlayback,
+              onStationTap: _selectStation,
+              onFavoriteToggle: (station) async {
+                final added = await favoritesController.toggle(station);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      added
+                          ? LocaleKeys.radio_favorite_added.tr()
+                          : LocaleKeys.radio_favorite_removed.tr(),
                     ),
                   ),
-                ],
+                );
+              },
+              onAddToPlaylist: (station) => showAddToRadioPlaylistFlow(
+                context: context,
+                ref: ref,
+                station: station,
               ),
+              onCountrySelected: (country) =>
+                  _selectCountry(country, moveMap: false),
             ),
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: _StationsSheet(
-                stations: _stationsForSheet,
-                visibleCountries: _visibleCountries,
-                selectedCountry: _selectedCountry,
-                title: _sheetTitle,
-                activeStation: _activeStation(favoriteStations),
-                favoriteStations: favoriteStations,
-                isLoading: _isLoadingStations,
-                errorMessage: _errorMessage,
-                isSearching: _isSearching,
-                initialChildSize: _sheetInitialChildSize,
-                minChildSize: _sheetMinChildSize,
-                maxChildSize: _sheetMaxChildSize,
-                onRetry: () =>
-                    _loadCountriesForCamera(_mapController.camera, force: true),
-                playingStationUuid: _playingStationUuid,
-                playerState: _playerState,
-                isLoadingPlayback: _isLoadingPlayback,
-                onStationTap: _selectStation,
-                onFavoriteToggle: (station) async {
-                  final added = await favoritesController.toggle(station);
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        added
-                            ? LocaleKeys.radio_favorite_added.tr()
-                            : LocaleKeys.radio_favorite_removed.tr(),
-                      ),
-                    ),
-                  );
-                },
-                onAddToPlaylist: (station) => showAddToRadioPlaylistFlow(
-                  context: context,
-                  ref: ref,
-                  station: station,
-                ),
-                onCountrySelected: (country) =>
-                    _selectCountry(country, moveMap: false),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1446,6 +1481,7 @@ class _StationsSheet extends StatefulWidget {
     required this.isLoading,
     required this.errorMessage,
     required this.isSearching,
+    required this.sheetController,
     required this.initialChildSize,
     required this.minChildSize,
     required this.maxChildSize,
@@ -1468,6 +1504,7 @@ class _StationsSheet extends StatefulWidget {
   final bool isLoading;
   final String? errorMessage;
   final bool isSearching;
+  final DraggableScrollableController sheetController;
   final double initialChildSize;
   final double minChildSize;
   final double maxChildSize;
@@ -1495,11 +1532,14 @@ class _StationsSheetState extends State<_StationsSheet> {
     final filteredStations = _filteredStations;
 
     return DraggableScrollableSheet(
+      controller: widget.sheetController,
       initialChildSize: widget.initialChildSize,
       minChildSize: widget.minChildSize,
       maxChildSize: widget.maxChildSize,
       expand: false,
       snap: true,
+      // Un punto intermedio entre escondida y abierta del todo.
+      snapSizes: [(widget.minChildSize + widget.maxChildSize) / 2],
       builder: (context, scrollController) {
         return Material(
           color: colors.surface,

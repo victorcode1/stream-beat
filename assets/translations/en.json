@@ -375,5 +375,7 @@
   "visual_style_mola_desc": "Layers of color on black, like a Guna mola.",
   "visual_style_clasico_desc": "The original design, with your accent color.",
   "visual_style_monocromo_desc": "Fine grays and a single accent.",
-  "visual_style_carteles_desc": "Fluorescent on black, like dance posters."
+  "visual_style_carteles_desc": "Fluorescent on black, like dance posters.",
+  "particle_background": "Particle sphere",
+  "particle_background_subtitle": "Animated background. Turn it off to save battery."
 }

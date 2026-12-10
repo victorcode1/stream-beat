@@ -390,4 +390,6 @@ abstract class LocaleKeys {
   static const visual_style_clasico_desc = 'visual_style_clasico_desc';
   static const visual_style_monocromo_desc = 'visual_style_monocromo_desc';
   static const visual_style_carteles_desc = 'visual_style_carteles_desc';
+  static const particle_background = 'particle_background';
+  static const particle_background_subtitle = 'particle_background_subtitle';
 }

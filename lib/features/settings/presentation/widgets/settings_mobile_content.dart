@@ -7,6 +7,7 @@ import 'package:flow_music/features/radio_alarm/presentation/providers/radio_ala
 import 'package:flow_music/features/monetization/presentation/widgets/monetization_settings_card.dart';
 import 'package:flow_music/features/settings/presentation/controllers/accent_color_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/settings_page_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/visual_style_controller.dart';
@@ -39,6 +40,7 @@ class SettingsMobileContent extends ConsumerWidget {
       visualStyleControllerProvider.notifier,
     );
     final autoplayEnabled = ref.watch(autoplayEnabledControllerProvider);
+    final particleSphere = ref.watch(particleSphereEnabledProvider);
     final autoplayController = ref.read(
       autoplayEnabledControllerProvider.notifier,
     );
@@ -127,6 +129,18 @@ class SettingsMobileContent extends ConsumerWidget {
                   trailing: Switch.adaptive(
                     value: autoplayEnabled,
                     onChanged: autoplayController.setEnabled,
+                  ),
+                ),
+                const _RowDivider(),
+                _SettingsRow(
+                  icon: Icons.blur_on_rounded,
+                  title: LocaleKeys.particle_background.tr(),
+                  subtitle: LocaleKeys.particle_background_subtitle.tr(),
+                  trailing: Switch.adaptive(
+                    value: particleSphere,
+                    onChanged: ref
+                        .read(particleSphereEnabledProvider.notifier)
+                        .setEnabled,
                   ),
                 ),
                 if (dailyRecommendationController.isSupported) ...[
