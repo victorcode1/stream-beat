@@ -792,17 +792,33 @@ class SongController extends ChangeNotifier {
 
       final yt = YoutubeExplode();
       late final String videoUrl;
+      var isHls = false;
       try {
-        // Get video info
-        final videoInfo = await yt.videos.get(videoId);
+        // Los metadatos solo adornan la vista: si fallan, el video sigue.
+        final videoInfoFuture = yt.videos
+            .get(videoId)
+            .then<Video?>(
+              (video) => video,
+              onError: (Object error) {
+                debugPrint('YouTube metadata failed for $videoId: $error');
+                return null;
+              },
+            );
+        // Primero la lista HLS de visionOS; si no hay, el archivo con video
+        // y audio juntos de los clientes por defecto.
+        final hlsUrl = await fetchVisionOsHlsUrl(videoId);
+        if (!_isCurrentPlaybackRequest(generation)) return;
+        if (hlsUrl != null) {
+          videoUrl = hlsUrl;
+          isHls = true;
+        } else {
+          final manifest = await yt.videos.streamsClient.getManifest(videoId);
+          if (!_isCurrentPlaybackRequest(generation)) return;
+          videoUrl = manifest.muxed.withHighestBitrate().url.toString();
+        }
+        final videoInfo = await videoInfoFuture;
         if (!_isCurrentPlaybackRequest(generation)) return;
         _videoInfo = videoInfo;
-
-        final manifest = await yt.videos.streamsClient.getManifest(videoId);
-        if (!_isCurrentPlaybackRequest(generation)) return;
-
-        // Get video and audio streams
-        videoUrl = manifest.muxed.withHighestBitrate().url.toString();
       } finally {
         yt.close();
       }
@@ -827,6 +843,7 @@ class SongController extends ChangeNotifier {
       try {
         nextVideoController = VideoPlayerController.networkUrl(
           Uri.parse(videoUrl),
+          formatHint: isHls ? VideoFormat.hls : null,
         );
 
         await nextVideoController.initialize();

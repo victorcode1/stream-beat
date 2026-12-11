@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flow_music/features/autoplay/data/youtube_playback_stream.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 void main() {
@@ -30,6 +34,89 @@ void main() {
     final selected = pickYoutubePlaybackStream(manifest, preferMuxed: false);
 
     expect(selected, same(audio));
+  });
+
+  group('visionOS HLS', () {
+    test('parseHlsManifestUrl needs a playable video', () {
+      expect(
+        parseHlsManifestUrl({
+          'playabilityStatus': {'status': 'OK'},
+          'streamingData': {'hlsManifestUrl': 'https://hls.test/master.m3u8'},
+        }),
+        'https://hls.test/master.m3u8',
+      );
+      expect(
+        parseHlsManifestUrl({
+          'playabilityStatus': {'status': 'LOGIN_REQUIRED'},
+          'streamingData': {'hlsManifestUrl': 'https://hls.test/master.m3u8'},
+        }),
+        isNull,
+      );
+      expect(
+        parseHlsManifestUrl({
+          'playabilityStatus': {'status': 'OK'},
+        }),
+        isNull,
+      );
+    });
+
+    test('fetchVisionOsHlsUrl sends the visitor id with visionOS', () async {
+      late Map<String, dynamic> playerBody;
+      late Map<String, String> playerHeaders;
+      final client = MockClient((request) async {
+        if (request.url.path == '/sw.js_data') {
+          final data = [
+            [
+              null,
+              null,
+              [
+                [
+                  [
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    'visitor-123',
+                  ],
+                ],
+              ],
+            ],
+          ];
+          return http.Response(")]}'${jsonEncode(data)}", 200);
+        }
+        playerBody = jsonDecode(request.body) as Map<String, dynamic>;
+        playerHeaders = request.headers;
+        return http.Response(
+          jsonEncode({
+            'playabilityStatus': {'status': 'OK'},
+            'streamingData': {'hlsManifestUrl': 'https://hls.test/m.m3u8'},
+          }),
+          200,
+        );
+      });
+
+      final url = await fetchVisionOsHlsUrl('abc', client: client);
+
+      expect(url, 'https://hls.test/m.m3u8');
+      expect(playerBody['videoId'], 'abc');
+      expect(playerBody['context']['client']['clientName'], 'VISIONOS');
+      expect(playerBody['context']['client']['visitorData'], 'visitor-123');
+      expect(playerHeaders['X-Goog-Visitor-Id'], 'visitor-123');
+    });
+
+    test('fetchVisionOsHlsUrl returns null on errors', () async {
+      final client = MockClient((_) async => http.Response('nope', 500));
+      expect(await fetchVisionOsHlsUrl('abc', client: client), isNull);
+    });
   });
 }
 

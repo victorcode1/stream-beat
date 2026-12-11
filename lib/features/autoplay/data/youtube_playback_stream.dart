@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 const _visionOsUserAgent =
@@ -36,6 +39,82 @@ final youtubeVisionOsClient = YoutubeApiClient(
     'X-YouTube-Client-Version': '1.02',
   },
 );
+
+/// Lista HLS (`.m3u8`) con video y audio de [videoId] para el modo video.
+///
+/// Los archivos con video y audio juntos dejaron de servirse a los clientes
+/// de youtube_explode; el cliente de visionOS si entrega esta lista, que
+/// AVPlayer y ExoPlayer reproducen de forma nativa y adaptan a la conexion.
+/// Devuelve null si YouTube no la ofrece.
+Future<String?> fetchVisionOsHlsUrl(
+  String videoId, {
+  http.Client? client,
+}) async {
+  final httpClient = client ?? http.Client();
+  try {
+    final visitorData = await _visitorData(httpClient);
+    final context = Map<String, dynamic>.of(
+      youtubeVisionOsClient.payload['context']['client']
+          as Map<String, dynamic>,
+    )..['visitorData'] = visitorData;
+    final response = await httpClient
+        .post(
+          Uri.parse(youtubeVisionOsClient.apiUrl),
+          headers: {
+            ...youtubeVisionOsClient.headers.cast<String, String>(),
+            'Content-Type': 'application/json',
+            'Origin': 'https://www.youtube.com',
+            'X-Goog-Visitor-Id': visitorData,
+          },
+          body: jsonEncode({
+            'context': {'client': context},
+            'videoId': videoId,
+            'contentCheckOk': true,
+            'racyCheckOk': true,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) return null;
+    return parseHlsManifestUrl(
+      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+    );
+  } catch (error) {
+    debugPrint('visionOS HLS failed for $videoId: $error');
+    return null;
+  } finally {
+    if (client == null) httpClient.close();
+  }
+}
+
+/// Enlace HLS de una respuesta de `/player`, solo si el video se puede ver.
+@visibleForTesting
+String? parseHlsManifestUrl(Map<String, dynamic> playerResponse) {
+  final status = playerResponse['playabilityStatus'];
+  if (status is! Map || status['status'] != 'OK') return null;
+  final streaming = playerResponse['streamingData'];
+  if (streaming is! Map) return null;
+  final url = streaming['hlsManifestUrl'];
+  return url is String && url.isNotEmpty ? url : null;
+}
+
+String? _cachedVisitorData;
+
+/// Identificador de visitante anonimo; sin el, YouTube responde
+/// LOGIN_REQUIRED. Es el mismo que usa youtube_explode.
+Future<String> _visitorData(http.Client client) async {
+  final cached = _cachedVisitorData;
+  if (cached != null) return cached;
+  final response = await client
+      .get(
+        Uri.parse('https://www.youtube.com/sw.js_data'),
+        headers: const {'User-Agent': _visionOsUserAgent},
+      )
+      .timeout(const Duration(seconds: 10));
+  var body = response.body;
+  if (body.startsWith(")]}'")) body = body.substring(4);
+  final data = jsonDecode(body) as List<dynamic>;
+  return _cachedVisitorData = data[0][2][0][0][13] as String;
+}
 
 /// Manifiesto para reproducir o descargar el audio de [videoId].
 ///
