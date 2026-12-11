@@ -97,9 +97,13 @@ class QueuedTrack {
 /// en segundo plano; Dart solo se entera despues ([onAutoAdvanced]) para
 /// actualizar la cola, el historial y la interfaz.
 class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
-  FlowAudioHandler({ja.AudioPlayer? audioPlayer})
-    : _player =
-          audioPlayer ?? ja.AudioPlayer(useProxyForRequestHeaders: false) {
+  FlowAudioHandler({
+    ja.AudioPlayer? audioPlayer,
+    this.stallTimeout = const Duration(seconds: 10),
+    Duration stallCheckInterval = const Duration(seconds: 1),
+  }) : _stallCheckInterval = stallCheckInterval,
+       _player =
+           audioPlayer ?? ja.AudioPlayer(useProxyForRequestHeaders: false) {
     _subscriptions
       ..add(
         _player.playerStateStream.listen(
@@ -123,7 +127,45 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   final ja.AudioPlayer _player;
 
   /// Vista del reproductor para la interfaz.
-  late final FlowPlayer player = FlowPlayer(_player);
+  late final FlowPlayer player = FlowPlayer(
+    _player,
+    onSetVolume: setUserVolume,
+  );
+
+  /// Volumen que elige el usuario (o la normalizacion) en el reproductor.
+  double _userVolume = 1;
+
+  /// Nivel del fundido de entrada/salida, 0..1. Fuera de un fundido es 1.
+  ///
+  /// El volumen nativo es siempre `_userVolume * _fadeLevel`: asi un fundido
+  /// no pisa el volumen del usuario ni el silencio deja una cancion muda.
+  double _fadeLevel = 1;
+
+  /// Cambia el volumen elegido por el usuario sin tocar el fundido en curso.
+  Future<void> setUserVolume(double volume) {
+    _userVolume = volume.clamp(0.0, 1.0).toDouble();
+    return _player.setVolume(_userVolume * _fadeLevel);
+  }
+
+  Future<void> _setFadeLevel(double level) {
+    _fadeLevel = level.clamp(0.0, 1.0).toDouble();
+    return _player.setVolume(_userVolume * _fadeLevel);
+  }
+
+  /// Revisa cada segundo que ningun fundido cortado deje la pista muda.
+  Timer? _volumeGuard;
+
+  void _startVolumeGuard() {
+    _volumeGuard ??= Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _restoreSilentVolume(),
+    );
+  }
+
+  void _stopVolumeGuard() {
+    _volumeGuard?.cancel();
+    _volumeGuard = null;
+  }
 
   /// Reproduce silencio mientras Dart cambia de cancion sin cola nativa.
   ///
@@ -178,12 +220,16 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     if (value) {
       _fadeGeneration++;
       _fadeOutStarted = false;
-      await _player.setVolume(1);
+      await _setFadeLevel(1);
     }
   }
 
   bool _fadeOutStarted = false;
   int _fadeGeneration = 0;
+
+  /// Ultimo paso de un fundido; sin pasos recientes el volumen debe ser 1.
+  DateTime? _lastFadeStep;
+  static const _fadeIdle = Duration(seconds: 2);
 
   /// Hook fired when the current track finishes and nothing was queued
   /// natively. The app wires this to the autoplay queue.
@@ -202,12 +248,35 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   /// avisar al usuario en vez de dejar el reproductor colgado en "loading".
   Future<void> Function(Object error)? onPlaybackError;
 
+  /// Pide de nuevo el enlace de la pista [id] cuando su audio se queda
+  /// cargando. Devuelve `null` si no hay uno mejor; entonces se reintenta con
+  /// el mismo.
+  Future<QueuedTrack?> Function(String id)? refreshStalledTrack;
+
+  /// Tiempo que una pista de red puede pasar cargando antes de reintentar.
+  final Duration stallTimeout;
+  final Duration _stallCheckInterval;
+
+  /// Reintentos por pista antes de avisar del error.
+  static const maxStallRetries = 3;
+  static const _reloadTimeout = Duration(seconds: 20);
+
+  /// Pista de red que suena, para volver a cargarla si se atasca.
+  QueuedTrack? _networkTrack;
+  Timer? _stallTimer;
+  DateTime? _stalledSince;
+  int _stallRetries = 0;
+  bool _reloading = false;
+
+  /// El usuario pauso: una pista en pausa no se considera atascada.
+  bool _pausedByUser = false;
+
   void setSmoothTransitions(bool value) {
     _smoothTransitions = value;
     if (!_useFades) {
       _fadeGeneration++;
       _fadeOutStarted = false;
-      unawaited(_player.setVolume(1));
+      unawaited(_setFadeLevel(1));
     }
   }
 
@@ -275,6 +344,9 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     _currentStarted = false;
     _fadeGeneration++;
     _fadeOutStarted = false;
+    _pausedByUser = false;
+    _watchForStall(track);
+    _startVolumeGuard();
     _setCurrent(track.toMediaItem());
     playbackState.add(
       playbackState.value.copyWith(
@@ -285,13 +357,18 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       ),
     );
 
+    // Un reintento por atasco reemplaza esta carga aunque siga en curso.
+    bool isCurrentLoad() => _isCurrentSource(generation) && _stallRetries == 0;
+
     try {
       final source = await _buildSource(track);
-      if (!_isCurrentSource(generation)) return;
-      await _player.setVolume(_useFades ? 0 : 1);
-      if (!_isCurrentSource(generation)) return;
+      if (!isCurrentLoad()) return;
+      await _setFadeLevel(_useFades ? 0 : 1);
+      if (!isCurrentLoad()) return;
       await _player.setAudioSources([source]);
-      if (!_isCurrentSource(generation)) return;
+      if (!isCurrentLoad()) return;
+      await _reclaimAudioSession();
+      if (!isCurrentLoad()) return;
       unawaited(_player.play());
       _startFadeIn();
       unawaited(_queueNextTrack(_queueGeneration));
@@ -299,7 +376,14 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       // Otra carga reemplazo a esta antes de que terminara.
       return;
     } catch (error, stack) {
-      if (!_isCurrentSource(generation)) return;
+      if (!isCurrentLoad()) return;
+      // Un enlace caducado o rechazado se pide de nuevo antes de rendirse.
+      if (_networkTrack != null && refreshStalledTrack != null) {
+        debugPrint('Audio load failed for ${track.id}, retrying: $error');
+        unawaited(_retryStalled(generation));
+        return;
+      }
+      _cancelStallWatch();
       _completionHandled = true;
       await _handlePlaybackError(error, stack, generation);
       Error.throwWithStackTrace(error, stack);
@@ -356,7 +440,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       if (queueGeneration != _queueGeneration) return;
       _fadeGeneration++;
       _fadeOutStarted = false;
-      await _player.setVolume(1);
+      await _setFadeLevel(1);
       debugPrint('Queued next track natively: ${next.id}');
     } catch (error) {
       if (queueGeneration == _queueGeneration) _queuedNextId = null;
@@ -427,7 +511,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     _currentStarted = true;
     _fadeGeneration++;
     _fadeOutStarted = false;
-    unawaited(_player.setVolume(1));
+    unawaited(_setFadeLevel(1));
     _setCurrent(item);
     _broadcastPlaybackState();
     unawaited(_afterAutoAdvance(item.id, index, _sourceGeneration));
@@ -490,7 +574,12 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   void _onPosition(Duration position) {
     // Con la siguiente pista encolada el paso es continuo; el fundido solo se
     // usa cuando el cambio depende de Dart.
-    if (_queuedNextId != null || _repeatCurrent) return;
+    if (_queuedNextId != null || _repeatCurrent) {
+      // Con la cola nativa no hay fundido de salida; uno que empezo antes de
+      // encolar dejaria la cancion muda.
+      if (_fadeOutStarted) _cancelFadeOut();
+      return;
+    }
     _maybeStartFadeOut(position);
   }
 
@@ -499,6 +588,14 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     // Un fallo a mitad de una pista que ya sonaba (p. ej. se corto la red) no
     // debe detener el autoplay.
     if (!_currentStarted || _completionHandled) return;
+    // Primero se intenta seguir desde donde iba con un enlace nuevo.
+    if (_networkTrack != null &&
+        refreshStalledTrack != null &&
+        _stallRetries < maxStallRetries) {
+      unawaited(_retryStalled(_sourceGeneration));
+      return;
+    }
+    _cancelStallWatch();
     _completionHandled = true;
     unawaited(_handleCompletion());
   }
@@ -538,27 +635,37 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     required Duration total,
   }) async {
     final generation = ++_fadeGeneration;
+    _lastFadeStep = DateTime.now();
     final steps = (total.inMilliseconds / _fadeStep.inMilliseconds)
         .floor()
         .clamp(1, 1000);
-    await _player.setVolume(from);
+    await _setFadeLevel(from);
     for (var i = 1; i <= steps; i++) {
       await Future<void>.delayed(_fadeStep);
       if (generation != _fadeGeneration) return;
       final volume = (from + (to - from) * (i / steps)).clamp(0.0, 1.0);
-      await _player.setVolume(volume);
+      _lastFadeStep = DateTime.now();
+      await _setFadeLevel(volume);
     }
   }
 
   void _cancelFadeOut() {
     _fadeGeneration++;
     _fadeOutStarted = false;
-    unawaited(_player.setVolume(1));
+    unawaited(_setFadeLevel(1));
   }
 
   void _startFadeIn() {
     if (!_useFades) return;
-    unawaited(_runFade(from: 0, to: 1, total: _fadeInDuration));
+    final generation = _sourceGeneration;
+    unawaited(
+      _runFade(from: 0, to: 1, total: _fadeInDuration).whenComplete(() {
+        // Si otro cambio corto la subida a medias, la cancion no debe
+        // quedarse muda: pasado el tiempo de la subida el volumen va al maximo.
+        if (!_isCurrentSource(generation) || _fadeOutStarted) return;
+        if (_fadeLevel < 1) unawaited(_setFadeLevel(1));
+      }),
+    );
   }
 
   bool _isCurrentSource(int generation) => generation == _sourceGeneration;
@@ -639,7 +746,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     // Restauramos volumen para que la proxima fuente no quede en silencio por
     // el fade-in que no llego a completarse.
     try {
-      await _player.setVolume(1);
+      await _setFadeLevel(1);
     } catch (_) {}
     playbackState.add(
       playbackState.value.copyWith(
@@ -656,11 +763,157 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
 
   @override
   Future<void> play() async {
+    _pausedByUser = false;
+    _stalledSince = null;
+    await _reclaimAudioSession();
     unawaited(_player.play());
   }
 
+  /// Vuelve a tomar la sesion de audio de iOS para la musica.
+  ///
+  /// El reproductor de video y la busqueda por voz la comparten; si alguno la
+  /// deja inactiva o en modo grabacion, el audio sigue avanzando sin sonar.
+  Future<void> _reclaimAudioSession() async {
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      await session.setActive(true);
+    } catch (error) {
+      debugPrint('Could not activate the audio session: $error');
+    }
+  }
+
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() {
+    _pausedByUser = true;
+    _stalledSince = null;
+    return _player.pause();
+  }
+
+  /// Vigila que la pista de red [track] llegue a sonar; los archivos locales
+  /// no se atascan por la red.
+  void _watchForStall(QueuedTrack track) {
+    _cancelStallWatch();
+    if (track.url == null || track.filePath?.isNotEmpty == true) return;
+    _networkTrack = track;
+    _stallRetries = 0;
+    final generation = _sourceGeneration;
+    _stallTimer = Timer.periodic(
+      _stallCheckInterval,
+      (_) => _checkStall(generation),
+    );
+  }
+
+  void _cancelStallWatch() {
+    _stallTimer?.cancel();
+    _stallTimer = null;
+    _networkTrack = null;
+    _stalledSince = null;
+    _reloading = false;
+  }
+
+  void _checkStall(int generation) {
+    if (!_isCurrentSource(generation)) {
+      _cancelStallWatch();
+      return;
+    }
+    if (_reloading) return;
+    final state = _player.processingState;
+    // Inactivo tambien cuenta: queda asi si la carga fallo.
+    final waiting =
+        !_pausedByUser &&
+        state != ja.ProcessingState.ready &&
+        state != ja.ProcessingState.completed;
+    if (!waiting) {
+      _stalledSince = null;
+      // Sonando bien un rato: los siguientes atascos vuelven a tener todos
+      // sus reintentos.
+      if (state == ja.ProcessingState.ready && _player.playing) {
+        _stallRetries = 0;
+      }
+      return;
+    }
+    final now = DateTime.now();
+    final since = _stalledSince ??= now;
+    if (now.difference(since) < stallTimeout) return;
+    unawaited(_retryStalled(generation));
+  }
+
+  /// Si un fundido quedo cortado a medias, la cancion avanza sin oirse. Con
+  /// la pista sonando y sin fundido en curso, el volumen vuelve a 1.
+  void _restoreSilentVolume() {
+    if (!_player.playing || _fadeOutStarted || _fadeLevel >= 1) return;
+    if (_player.processingState != ja.ProcessingState.ready) return;
+    final lastStep = _lastFadeStep;
+    if (lastStep != null && DateTime.now().difference(lastStep) < _fadeIdle) {
+      return;
+    }
+    debugPrint(
+      'Restoring audible volume for $_currentId (fade was $_fadeLevel)',
+    );
+    _fadeGeneration++;
+    unawaited(_setFadeLevel(1));
+  }
+
+  /// Vuelve a cargar la pista atascada desde donde iba, con un enlace nuevo
+  /// si [refreshStalledTrack] lo consigue. Tras [maxStallRetries] intentos
+  /// avisa del error en vez de dejar el reproductor cargando para siempre.
+  Future<void> _retryStalled(int generation) async {
+    final track = _networkTrack;
+    if (track == null || _reloading) return;
+    if (_stallRetries >= maxStallRetries) {
+      _cancelStallWatch();
+      await _handlePlaybackError(
+        TimeoutException('Audio stalled after $maxStallRetries retries'),
+        StackTrace.current,
+        generation,
+      );
+      return;
+    }
+    _stallRetries++;
+    _reloading = true;
+    final position = _player.position;
+    debugPrint(
+      'Audio stalled for ${track.id} at $position, '
+      'retry $_stallRetries/$maxStallRetries',
+    );
+    try {
+      final hook = refreshStalledTrack;
+      QueuedTrack? fresh;
+      if (hook != null) {
+        try {
+          fresh = await hook(track.id).timeout(_reloadTimeout);
+        } catch (error) {
+          debugPrint('Could not refresh stalled track: $error');
+        }
+      }
+      if (!_isCurrentSource(generation)) return;
+      final next = fresh != null && fresh.id == track.id ? fresh : track;
+      _networkTrack = next;
+      _queueGeneration++;
+      _queuedNextId = null;
+      final source = await _buildSource(next);
+      if (!_isCurrentSource(generation)) return;
+      await _player
+          .setAudioSources([source], initialPosition: position)
+          .timeout(_reloadTimeout);
+      if (!_isCurrentSource(generation)) return;
+      await _setFadeLevel(1);
+      await _reclaimAudioSession();
+      if (!_isCurrentSource(generation) || _pausedByUser) return;
+      unawaited(_player.play());
+      unawaited(_queueNextTrack(_queueGeneration));
+    } on ja.PlayerInterruptedException {
+      return;
+    } catch (error) {
+      debugPrint('Stalled track reload failed: $error');
+    } finally {
+      if (_isCurrentSource(generation)) {
+        _reloading = false;
+        _stalledSince = null;
+      }
+    }
+  }
 
   @override
   Future<void> stop() async {
@@ -670,6 +923,8 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     _completionHandled = true;
     _currentStarted = false;
     _fadeGeneration++;
+    _cancelStallWatch();
+    _stopVolumeGuard();
     try {
       await _player.stop();
     } catch (error) {
@@ -736,6 +991,8 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> dispose() async {
+    _cancelStallWatch();
+    _stopVolumeGuard();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
@@ -781,7 +1038,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     if (state != _lastLoggedState) {
       _lastLoggedState = state;
       debugPrint(
-        'Background audio state: $state id=$_currentId next=$_queuedNextId volume=${_player.volume} processing=${_player.processingState}',
+        'Background audio state: $state id=$_currentId next=$_queuedNextId volume=$_userVolume fade=$_fadeLevel processing=${_player.processingState}',
       );
     }
   }

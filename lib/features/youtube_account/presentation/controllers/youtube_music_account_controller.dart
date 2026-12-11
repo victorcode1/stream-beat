@@ -3,6 +3,7 @@ import 'package:flow_music/features/search/data/repositories/youtube_suggestions
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_library_store.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
+import 'package:flow_music/features/youtube_account/data/youtube_music_catalog_repository.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_cookie.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_library_parser.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_sync.dart';
@@ -182,7 +183,11 @@ final youtubeMusicPlaylistTracksProvider =
       playlistId,
     ) async {
       final repository = ref.watch(youtubeMusicAccountRepositoryProvider);
-      if (repository == null) return const [];
+      // Sin cuenta, las listas publicas (estados de animo, busqueda) se
+      // leen del catalogo.
+      if (repository == null) {
+        return YouTubeMusicCatalogRepository().fetchPlaylistTracks(playlistId);
+      }
       return repository.fetchPlaylistTracks(playlistId);
     });
 

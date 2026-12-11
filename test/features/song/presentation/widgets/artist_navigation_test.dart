@@ -114,6 +114,7 @@ void main() {
               (ref) => Stream.value(false),
             ),
             autoplayAudioResolverProvider.overrideWithValue((_) async => null),
+            favoriteVideoIdsProvider.overrideWithValue(const {}),
           ],
           child: const MaterialApp(
             home: Scaffold(body: ArtistNameButton(artist: 'Artist')),
@@ -201,4 +202,22 @@ void main() {
       expect(find.byIcon(Icons.videocam_outlined), findsOneWidget);
     },
   );
+
+  testWidgets('cada artista de un credito se muestra por separado', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ArtistNameButton(
+            artist: 'Daft Punk, Pharrell Williams y Nile Rodgers',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Daft Punk'), findsOneWidget);
+    expect(find.text('Pharrell Williams'), findsOneWidget);
+    expect(find.text('Nile Rodgers'), findsOneWidget);
+    expect(find.byType(InkWell), findsNWidgets(3));
+  });
 }

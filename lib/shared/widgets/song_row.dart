@@ -15,6 +15,7 @@ class SongRow extends StatelessWidget {
     this.duration,
     this.isCurrent = false,
     this.isPlaying = false,
+    this.isFavorite = false,
     this.trailing,
     this.onLongPress,
     this.padding = const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -34,6 +35,9 @@ class SongRow extends StatelessWidget {
 
   /// La cancion activa esta sonando (las barras se mueven).
   final bool isPlaying;
+
+  /// Ya esta en Favoritos: lleva un corazon junto a la duracion.
+  final bool isFavorite;
 
   /// Accion extra al final de la fila (menu, descargar...).
   final Widget? trailing;
@@ -84,6 +88,15 @@ class SongRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
+            if (isFavorite) ...[
+              Icon(
+                Icons.favorite_rounded,
+                key: const Key('song-row-favorite'),
+                size: 16,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 8),
+            ],
             if (isCurrent)
               PlayingBarsIndicator(
                 isPlaying: isPlaying,

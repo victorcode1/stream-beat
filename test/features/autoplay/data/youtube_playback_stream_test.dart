@@ -36,6 +36,57 @@ void main() {
     expect(selected, same(audio));
   });
 
+  test('parseAudioFormats reads audio when the HLS list breaks the parser', () {
+    final streams = parseAudioFormats('VN0z7Lci6xw', {
+      'playabilityStatus': {'status': 'OK'},
+      'streamingData': {
+        'adaptiveFormats': [
+          {
+            'itag': 137,
+            'mimeType': 'video/mp4; codecs="avc1.640020"',
+            'url': 'https://media.test/video',
+            'contentLength': '4805316',
+          },
+          {
+            'itag': 140,
+            'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+            'url': 'https://media.test/m4a',
+            'contentLength': '1868331',
+            'bitrate': 130000,
+            'audioQuality': 'AUDIO_QUALITY_MEDIUM',
+          },
+          {
+            'itag': 251,
+            'mimeType': 'audio/webm; codecs="opus"',
+            'signatureCipher': 's=abc',
+            'contentLength': '1928461',
+          },
+        ],
+      },
+    });
+
+    expect(streams, hasLength(1));
+    final m4a = streams.single;
+    expect(m4a.tag, 140);
+    expect(m4a.container, StreamContainer.mp4);
+    expect(m4a.codec.subtype, 'mp4');
+    expect(m4a.audioCodec, 'mp4a.40.2');
+    expect(m4a.size.totalBytes, 1868331);
+    expect(
+      pickYoutubePlaybackStream(StreamManifest(streams), preferMuxed: true),
+      same(m4a),
+    );
+  });
+
+  test('parseAudioFormats ignores unplayable videos', () {
+    expect(
+      parseAudioFormats('abc', {
+        'playabilityStatus': {'status': 'LOGIN_REQUIRED'},
+      }),
+      isEmpty,
+    );
+  });
+
   group('visionOS HLS', () {
     test('parseHlsManifestUrl needs a playable video', () {
       expect(

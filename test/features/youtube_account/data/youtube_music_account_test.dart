@@ -736,4 +736,179 @@ void main() {
       ]);
     });
   });
+
+  group('Historial, subidas y seguir artistas', () {
+    final cookie = YouTubeMusicCookie.tryParse('SAPISID=abc123; SID=zzz')!;
+
+    Map<String, Object?> shelf(List<Map<String, Object?>> tracks) => {
+      'contents': {
+        'singleColumnBrowseResultsRenderer': {
+          'tabs': [
+            {
+              'tabRenderer': {
+                'content': {
+                  'sectionListRenderer': {
+                    'contents': [
+                      {
+                        'musicShelfRenderer': {
+                          'title': _text('Hoy'),
+                          'contents': tracks,
+                        },
+                      },
+                      {
+                        'musicShelfRenderer': {
+                          'title': _text('Ayer'),
+                          'contents': [_track('a1', 'Dueles', '3:40')],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    test('el historial lee todas las secciones sin repetir', () async {
+      late Map<String, Object?> sent;
+      final client = MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, Object?>;
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode(
+              shelf([
+                _track('a1', 'Dueles', '3:40'),
+                _track('b2', 'Ecos de amor', '4:10'),
+              ]),
+            ),
+          ),
+          200,
+        );
+      });
+
+      final songs = await YouTubeMusicAccountRepository(
+        cookie,
+        client: client,
+      ).fetchHistory();
+
+      expect(sent['browseId'], 'FEmusic_history');
+      expect(songs.map((song) => song.videoId), ['a1', 'b2']);
+    });
+
+    test('las subidas se piden a su propia pagina', () async {
+      late Map<String, Object?> sent;
+      final client = MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, Object?>;
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(shelf([_track('u1', 'Demo', '2:00')]))),
+          200,
+        );
+      });
+
+      final songs = await YouTubeMusicAccountRepository(
+        cookie,
+        client: client,
+      ).fetchUploads();
+
+      expect(sent['browseId'], 'FEmusic_library_privately_owned_tracks');
+      expect(songs.first.videoId, 'u1');
+    });
+
+    test(
+      'recordPlayback llama a la URL de estadisticas con la sesion',
+      () async {
+        final calls = <http.Request>[];
+        final client = MockClient((request) async {
+          calls.add(request);
+          if (request.url.path.endsWith('/player')) {
+            return http.Response(
+              jsonEncode({
+                'responseContext': _loggedIn('1'),
+                'playbackTracking': {
+                  'videostatsPlaybackUrl': {
+                    'baseUrl':
+                        'https://s.youtube.com/api/stats/playback?docid=a1&ei=x',
+                  },
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response('', 204);
+        });
+
+        await YouTubeMusicAccountRepository(
+          cookie,
+          client: client,
+        ).recordPlayback('a1');
+
+        expect(calls, hasLength(2));
+        expect(jsonDecode(calls.first.body)['videoId'], 'a1');
+        final stats = calls.last;
+        expect(stats.method, 'GET');
+        expect(stats.url.host, 's.youtube.com');
+        expect(stats.url.queryParameters['docid'], 'a1');
+        expect(stats.url.queryParameters['ver'], '2');
+        expect(stats.url.queryParameters['c'], 'WEB_REMIX');
+        expect(stats.url.queryParameters['cpn'], hasLength(16));
+        expect(stats.headers['cookie'], 'SAPISID=abc123; SID=zzz');
+      },
+    );
+
+    test('recordPlayback falla si YouTube no da la URL', () async {
+      final client = MockClient(
+        (request) async =>
+            http.Response(jsonEncode({'responseContext': _loggedIn('1')}), 200),
+      );
+
+      expect(
+        YouTubeMusicAccountRepository(
+          cookie,
+          client: client,
+        ).recordPlayback('a1'),
+        throwsStateError,
+      );
+    });
+
+    test(
+      'seguir, dejar de seguir y guardar album usan sus endpoints',
+      () async {
+        final calls = <String, Object?>{};
+        final client = MockClient((request) async {
+          calls[request.url.path] = jsonDecode(request.body);
+          return http.Response(
+            jsonEncode({'responseContext': _loggedIn('1')}),
+            200,
+          );
+        });
+        final repository = YouTubeMusicAccountRepository(
+          cookie,
+          client: client,
+        );
+
+        await repository.subscribe('UC1');
+        await repository.unsubscribe('UC2');
+        await repository.saveAlbum('OLAK5uy_x');
+        await repository.removeAlbum('OLAK5uy_y');
+
+        expect(
+          (calls['/youtubei/v1/subscription/subscribe']! as Map)['channelIds'],
+          ['UC1'],
+        );
+        expect(
+          (calls['/youtubei/v1/subscription/unsubscribe']!
+              as Map)['channelIds'],
+          ['UC2'],
+        );
+        expect((calls['/youtubei/v1/like/like']! as Map)['target'], {
+          'playlistId': 'OLAK5uy_x',
+        });
+        expect((calls['/youtubei/v1/like/removelike']! as Map)['target'], {
+          'playlistId': 'OLAK5uy_y',
+        });
+      },
+    );
+  });
 }

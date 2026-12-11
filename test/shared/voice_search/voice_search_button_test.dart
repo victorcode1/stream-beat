@@ -35,6 +35,11 @@ void main() {
   Future<void> showSearch(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        // La esfera anima sin parar; sin esto pumpAndSettle no termina.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
         home: Scaffold(
           appBar: AppBar(
             actions: [VoiceSearchButton(key: _mic, onResult: searches.add)],

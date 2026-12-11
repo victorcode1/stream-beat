@@ -17,6 +17,7 @@ import 'package:flow_music/features/home/presentation/controllers/home_view_cont
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/repeat_mode_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
+import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_account_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -39,6 +40,12 @@ class MainAppController {
     flowAudioHandler.onSkipToPrevious = handleSkipToPrevious;
     flowAudioHandler.prepareNextTrack = _prepareNextTrack;
     flowAudioHandler.onAutoAdvanced = _handleAutoAdvanced;
+    flowAudioHandler.onPlaybackError = ref
+        .read(songController)
+        .playAsVideoAfterAudioFailure;
+    flowAudioHandler.refreshStalledTrack = ref
+        .read(songController)
+        .freshStreamFor;
     _watchNativeQueueInputs();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_promptCountryLocationAccessIfNeeded());
@@ -52,6 +59,8 @@ class MainAppController {
     _subscriptions.clear();
     flowAudioHandler.prepareNextTrack = null;
     flowAudioHandler.onAutoAdvanced = null;
+    flowAudioHandler.refreshStalledTrack = null;
+    flowAudioHandler.onPlaybackError = null;
     final controller = ref.read(songController);
     if (controller.onVideoComplete == handleTrackComplete) {
       controller.onVideoComplete = null;
@@ -99,6 +108,7 @@ class MainAppController {
           (_, videoId) {
             if (videoId == null) return;
             ref.read(homeViewProvider.notifier).followPlayingSong(videoId);
+            _recordInYouTubeAccount(videoId);
           },
         ),
       )
@@ -118,6 +128,18 @@ class MainAppController {
           },
         ),
       );
+  }
+
+  /// Cuenta la cancion en el historial de YouTube Music de la cuenta
+  /// conectada, para que sus recomendaciones aprendan de lo que suena aqui.
+  void _recordInYouTubeAccount(String videoId) {
+    final repository = ref.read(youtubeMusicAccountRepositoryProvider);
+    if (repository == null || videoId.isEmpty) return;
+    unawaited(
+      repository.recordPlayback(videoId).catchError((Object error) {
+        debugPrint('Could not record $videoId in YouTube history: $error');
+      }),
+    );
   }
 
   /// Siguiente pista del autoplay para la playlist nativa, o `null` si la

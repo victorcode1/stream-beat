@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 /// si esa cancion ya suena), asi que quien la abre solo prepara la cola.
 Future<void> openSongView(BuildContext context, YouTubeSearchSuggestion song) {
   final duration = song.duration;
-  return Navigator.of(context).push(
+  return Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       builder: (_) => SongWidget(
         standalone: true,

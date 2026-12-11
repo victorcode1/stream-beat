@@ -9,8 +9,10 @@ import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/search/presentation/providers/list_search_result.dart';
 import 'package:flow_music/features/search/presentation/widgets/search_results_desktop.dart';
+import 'package:flow_music/features/search/presentation/widgets/youtube_music_search_extras.dart';
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
 import 'package:flow_music/shared/widgets/song_row.dart';
+import 'package:flow_music/features/favorites/presentation/controllers/favorites_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -62,14 +64,20 @@ class ListSongs extends ConsumerWidget {
         // estiradas a todo el ancho de la ventana. Ahora la condicion es el
         // shell de escritorio, que cubre macOS, Windows, Linux y web.
         if (useFlowDesktopShell(context)) {
-          return SearchResultsDesktop(
-            items: items,
-            onPlay: (index) => onItemTap(items, index),
+          return FilteredSearchResults(
+            key: ValueKey(data),
+            query: data,
+            onSelect: () {},
+            all: SearchResultsDesktop(
+              items: items,
+              onPlay: (index) => onItemTap(items, index),
+            ),
           );
         }
 
         final currentId = ref.watch(nowPlayingIdProvider).value;
         final isPlaying = ref.watch(nowPlayingIsPlayingProvider).value ?? false;
+        final favoriteIds = ref.watch(favoriteVideoIdsProvider);
 
         return ListView.builder(
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
@@ -84,6 +92,7 @@ class ListSongs extends ConsumerWidget {
               duration: suggestion.duration,
               isCurrent: isCurrent,
               isPlaying: isCurrent && isPlaying,
+              isFavorite: favoriteIds.contains(suggestion.videoId),
               onTap: () => onItemTap(items, index),
             );
           },

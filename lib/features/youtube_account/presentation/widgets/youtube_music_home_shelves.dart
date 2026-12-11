@@ -59,7 +59,7 @@ class YouTubeMusicHomeShelves extends ConsumerWidget {
   ) {
     final playlist = item.playlist;
     if (playlist != null) {
-      Navigator.of(context).push(
+      Navigator.of(context, rootNavigator: true).push(
         MaterialPageRoute(
           builder: (_) => YouTubeMusicPlaylistPage(playlist: playlist),
         ),

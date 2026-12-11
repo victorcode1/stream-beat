@@ -21,7 +21,9 @@ import 'package:flow_music/features/offline/data/offline_audio_store_stub.dart'
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/audio_download_quality_controller.dart';
+import 'package:flow_music/features/song/domain/artist_credit.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/legacy.dart';
 import 'package:http/http.dart' as http;
@@ -226,6 +228,24 @@ class SongController extends ChangeNotifier {
   double get downloadProgress => _downloadProgress;
   double get offlineProgress => _offlineProgress;
   VideoPlayerController? get videoPlayerController => _videoPlayerController;
+
+  /// Suelta el video actual sin que la vista lo use ya destruido: primero lo
+  /// quita de la pantalla, espera a que se redibuje y despues lo destruye.
+  Future<void> _releaseVideoController() async {
+    final video = _videoPlayerController;
+    if (video == null) return;
+    _videoPlayerController = null;
+    notifyListeners();
+    try {
+      await SchedulerBinding.instance.endOfFrame;
+    } catch (_) {}
+    try {
+      await video.dispose();
+    } catch (error) {
+      debugPrint('Error disposing video controller: $error');
+    }
+  }
+
   Video? get videoInfo => _videoInfo;
   String? get currentVideoId => _currentVideoId;
   String? get webEmbedVideoId => _webEmbedVideoId;
@@ -281,8 +301,7 @@ class SongController extends ChangeNotifier {
   String? get displayAuthor =>
       _currentOfflineAudio?.author ??
       _currentDownloadedMedia?.author ??
-      _videoInfo?.author ??
-      _webVideoAuthor;
+      richerArtistCredit(_videoInfo?.author, _webVideoAuthor);
   String? get displayThumbnailUrl =>
       _currentOfflineAudio?.thumbnailUrl ??
       _currentDownloadedMedia?.thumbnailUrl ??
@@ -340,16 +359,10 @@ class SongController extends ChangeNotifier {
     } catch (error) {
       debugPrint('Could not interrupt previous audio source: $error');
     }
-    final video = _videoPlayerController;
-    _videoPlayerController = null;
-    if (video != null) {
-      try {
-        await video.pause();
-      } catch (_) {}
-      try {
-        await video.dispose();
-      } catch (_) {}
-    }
+    try {
+      await _videoPlayerController?.pause();
+    } catch (_) {}
+    await _releaseVideoController();
     _currentVideoId = null;
     _videoInfo = null;
     _webVideoTitle = null;
@@ -446,6 +459,56 @@ class SongController extends ChangeNotifier {
     );
   }
 
+  /// Canciones que ya pasaron a video porque su audio no cargo; evita
+  /// intentarlo en bucle.
+  final Set<String> _videoFallbackIds = {};
+
+  /// El audio de la cancion actual no cargo ni con reintentos. El video va
+  /// por otra ruta (lista HLS) y suele cargar aunque el audio no, asi que se
+  /// reproduce como video en vez de dejarla en silencio.
+  Future<void> playAsVideoAfterAudioFailure(Object error) async {
+    final id = _currentVideoId;
+    if (kIsWeb || id == null || _currentMode != PlaybackMode.audio) return;
+    if (_isPlayingDownloadedAudio || _isPlayingOfflineAudio) return;
+    if (!RegExp(r'^[\w-]{11}$').hasMatch(id)) return;
+    if (_audioHandler.mediaItem.value?.id != id) return;
+    if (!_videoFallbackIds.add(id)) return;
+    debugPrint('Audio failed for $id ($error); playing it as video');
+    await playVideo(id: id);
+  }
+
+  /// Enlace nuevo para la pista de YouTube [id] que se quedo cargando.
+  ///
+  /// Los enlaces de YouTube caducan o se cortan; el reproductor lo usa para
+  /// reintentar desde donde iba. Devuelve `null` si [id] ya no es la pista
+  /// actual o no es de YouTube (una radio reintenta con su mismo enlace).
+  Future<QueuedTrack?> freshStreamFor(String id) async {
+    if (kIsWeb || _currentVideoId != id) return null;
+    if (_currentMode != PlaybackMode.audio) return null;
+    final manifest = await getPlaybackManifest(
+      sharedYoutubeExplode.videos.streamsClient,
+      id,
+    );
+    final stream = pickYoutubePlaybackStream(
+      manifest,
+      preferMuxed: _prefersMuxedStream,
+    );
+    final item = _audioHandler.mediaItem.value;
+    if (stream == null || item == null || item.id != id) return null;
+    return QueuedTrack(
+      id: id,
+      title: item.title,
+      artist: item.artist ?? '',
+      artUrl: item.artUri?.toString(),
+      duration: item.duration,
+      url: stream.url.toString(),
+      mimeType: '${stream.codec.type}/${stream.codec.subtype}',
+      requestHeaders: YoutubeHttpClient.defaultHeaders,
+      proxyRemoteSource: _isApplePlatform,
+      contentLength: stream.size.totalBytes,
+    );
+  }
+
   /// El reproductor nativo paso solo a [id] desde la cola de autoplay.
   ///
   /// Actualiza el estado de la cancion actual sin volver a cargar el audio,
@@ -527,9 +590,8 @@ class SongController extends ChangeNotifier {
       _downloadedAudio = localCopies[0];
       _offlineAudio = localCopies[1];
 
-      await _videoPlayerController?.dispose();
+      await _releaseVideoController();
       if (!_isCurrentPlaybackRequest(generation)) return;
-      _videoPlayerController = null;
 
       final offlineAudio = _currentOfflineAudio;
       final cachedPrefetchPath =
@@ -662,9 +724,8 @@ class SongController extends ChangeNotifier {
       }
 
       // Dispose video player if exists
-      await _videoPlayerController?.dispose();
+      await _releaseVideoController();
       if (!_isCurrentPlaybackRequest(generation)) return;
-      _videoPlayerController = null;
 
       try {
         // Metadatos y manifiesto en paralelo con el cliente compartido: en
@@ -831,9 +892,8 @@ class SongController extends ChangeNotifier {
 
       // Dispose old video controller if exists
       try {
-        await _videoPlayerController?.dispose();
+        await _releaseVideoController();
         if (!_isCurrentPlaybackRequest(generation)) return;
-        _videoPlayerController = null;
       } catch (e) {
         debugPrint('Error disposing previous video controller: $e');
       }
@@ -921,9 +981,8 @@ class SongController extends ChangeNotifier {
     _webVideoAuthor = audio.author;
     _webVideoThumbnailUrl = audio.thumbnailUrl;
 
-    await _videoPlayerController?.dispose();
+    await _releaseVideoController();
     if (!_isCurrentPlaybackRequest(generation)) return;
-    _videoPlayerController = null;
 
     await _audioHandler.playFile(
       filePath: audio.filePath,
@@ -1324,9 +1383,8 @@ class SongController extends ChangeNotifier {
 
     await _audioPlayer.stop();
     if (!_isCurrentPlaybackRequest(generation)) return;
-    await _videoPlayerController?.dispose();
+    await _releaseVideoController();
     if (!_isCurrentPlaybackRequest(generation)) return;
-    _videoPlayerController = null;
 
     _isLoading = false;
     unawaited(_recordCurrentSong(videoId));
@@ -1686,9 +1744,8 @@ class SongController extends ChangeNotifier {
       if (!_isCurrentPlaybackRequest(generation)) return;
       await _videoPlayerController?.pause();
       if (!_isCurrentPlaybackRequest(generation)) return;
-      await _videoPlayerController?.dispose();
+      await _releaseVideoController();
       if (!_isCurrentPlaybackRequest(generation)) return;
-      _videoPlayerController = null;
       _webEmbedVideoId = null;
       await _audioHandler.playFile(
         filePath: downloadedAudio.filePath,
@@ -1747,7 +1804,7 @@ class SongController extends ChangeNotifier {
 
       await _audioHandler.stop();
       if (!_isCurrentPlaybackRequest(generation)) return;
-      await _videoPlayerController?.dispose();
+      await _releaseVideoController();
       if (!_isCurrentPlaybackRequest(generation)) return;
       _webEmbedVideoId = null;
       nextVideoController = createLocalVideoController(

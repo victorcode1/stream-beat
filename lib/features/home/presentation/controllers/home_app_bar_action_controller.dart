@@ -14,6 +14,7 @@ import 'package:flow_music/features/song/presentation/controllers/song_controlle
 import 'package:flow_music/features/song/presentation/widgets/share_song_sheet.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
 import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_sync_controller.dart';
+import 'package:flow_music/features/youtube_account/presentation/widgets/related_songs_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -110,6 +111,9 @@ class HomeAppBarActionController {
         return;
       case HomeAppBarMenuAction.queue:
         return showNowPlayingQueueSheet(context: context, ref: ref);
+      case HomeAppBarMenuAction.moreLikeThis:
+        if (item.videoId.isEmpty) return;
+        return showRelatedSongs(context, item.videoId);
       case HomeAppBarMenuAction.share:
         return showShareSongSheet(context: context, ref: ref);
       case HomeAppBarMenuAction.addToPlaylist:
@@ -151,6 +155,7 @@ enum HomeAppBarMenuAction {
   toggleVideo,
   favorite,
   queue,
+  moreLikeThis,
   share,
   addToPlaylist,
   sleepTimer,

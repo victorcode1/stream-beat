@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flow_music/features/autoplay/data/mix_playlist_repository.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
@@ -29,6 +30,10 @@ class YouTubeMusicAccountRepository {
   static const _libraryPlaylistsId = 'FEmusic_liked_playlists';
   static const _homeId = 'FEmusic_home';
   static const _artistsId = 'FEmusic_library_corpus_artists';
+  static const _historyId = 'FEmusic_history';
+  static const _uploadsId = 'FEmusic_library_privately_owned_tracks';
+  static const _cpnAlphabet =
+      'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
 
   /// El Inicio sigue cargando filas casi sin fin; cuatro paginas bastan.
   static const _maxHomePages = 4;
@@ -181,6 +186,86 @@ class YouTubeMusicAccountRepository {
   /// Artistas a los que la cuenta esta suscrita.
   Future<List<YouTubeMusicArtist>> fetchSubscribedArtists() {
     return _fetchAll(_artistsId, _parser.parseSubscribedArtists);
+  }
+
+  /// Historial de la cuenta, el mismo de music.youtube.com (incluye lo que
+  /// se escucho en otras apps), del mas reciente al mas antiguo.
+  Future<List<YouTubeSearchSuggestion>> fetchHistory() async {
+    final songs = await _fetchAll(_historyId, _parser.parseShelfTracks);
+    final seen = <String>{};
+    return List.unmodifiable(songs.where((song) => seen.add(song.videoId)));
+  }
+
+  /// Canciones que la cuenta subio a YouTube Music.
+  Future<List<YouTubeSearchSuggestion>> fetchUploads() {
+    return _fetchAll(_uploadsId, _parser.parseShelfTracks);
+  }
+
+  /// Cuenta una reproduccion de [videoId] en el historial de la cuenta, igual
+  /// que hace music.youtube.com al empezar una cancion. Asi las
+  /// recomendaciones aprenden de lo que se escucha en la app.
+  Future<void> recordPlayback(String videoId) async {
+    final data = await _post('player', {'videoId': videoId});
+    final tracking = data is Map ? data['playbackTracking'] : null;
+    final stats = tracking is Map ? tracking['videostatsPlaybackUrl'] : null;
+    final baseUrl = stats is Map ? stats['baseUrl'] : null;
+    if (baseUrl is! String || baseUrl.isEmpty) {
+      throw StateError('YouTube Music no dio la URL del historial');
+    }
+    final uri = Uri.parse(baseUrl);
+    final random = Random.secure();
+    final cpn = String.fromCharCodes([
+      for (var i = 0; i < 16; i++)
+        _cpnAlphabet.codeUnitAt(random.nextInt(_cpnAlphabet.length)),
+    ]);
+    final response = await _client.get(
+      uri.replace(
+        queryParameters: {
+          ...uri.queryParameters,
+          'ver': '2',
+          'c': 'WEB_REMIX',
+          'cpn': cpn,
+        },
+      ),
+      headers: {
+        'user-agent': _userAgent,
+        ..._cookie.sessionHeaders(YouTubeMusicCookie.origin, _clock()),
+      },
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw http.ClientException(
+        'Unexpected status code: ${response.statusCode}',
+        uri,
+      );
+    }
+  }
+
+  /// Sigue al artista del canal [channelId].
+  Future<void> subscribe(String channelId) async {
+    await _post('subscription/subscribe', {
+      'channelIds': [channelId],
+    });
+  }
+
+  /// Deja de seguir al artista del canal [channelId].
+  Future<void> unsubscribe(String channelId) async {
+    await _post('subscription/unsubscribe', {
+      'channelIds': [channelId],
+    });
+  }
+
+  /// Guarda un album (su lista `OLAK5uy...`) en la biblioteca de la cuenta.
+  Future<void> saveAlbum(String playlistId) async {
+    await _post('like/like', {
+      'target': {'playlistId': playlistId},
+    });
+  }
+
+  /// Quita un album de la biblioteca de la cuenta.
+  Future<void> removeAlbum(String playlistId) async {
+    await _post('like/removelike', {
+      'target': {'playlistId': playlistId},
+    });
   }
 
   /// Radio de una cancion armada con los gustos de la cuenta, como la que

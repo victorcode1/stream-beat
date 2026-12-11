@@ -1,6 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
-import 'package:flow_music/features/song/presentation/widgets/artist_songs_sheet.dart';
+import 'package:flow_music/features/youtube_account/presentation/pages/youtube_music_artist_page.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_library_parser.dart';
 import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_account_controller.dart';
 import 'package:flutter/material.dart';
@@ -79,7 +79,11 @@ class _ArtistTile extends StatelessWidget {
       ),
       onTap: artist.name.isEmpty
           ? null
-          : () => showArtistSongs(context, artist.name),
+          : () => openYouTubeMusicArtist(
+              context,
+              name: artist.name,
+              channelId: artist.id,
+            ),
     );
   }
 }

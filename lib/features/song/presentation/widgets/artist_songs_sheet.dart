@@ -1,9 +1,14 @@
 import 'package:flow_music/features/search/presentation/pages/list_search.dart';
+import 'package:flow_music/features/youtube_account/presentation/pages/youtube_music_artist_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+/// Abre la pagina del artista de YouTube Music. En web (sin acceso a esa
+/// API) muestra la hoja con sus canciones de una busqueda.
 Future<void> showArtistSongs(BuildContext context, String artist) async {
   final query = artist.trim();
   if (query.isEmpty) return;
+  if (!kIsWeb) return openYouTubeMusicArtist(context, name: query);
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,

@@ -42,12 +42,14 @@ class PlayerLyricsOverlay extends ConsumerWidget {
         ? ref.watch(lyricsProvider(query.withDuration(duration)))
         : const AsyncValue<Lyrics?>.loading();
     final found = lyrics.value;
+    final translation = watchLyricsTranslation(ref, found);
 
     final Widget child;
     if (expanded) {
       child = _ExpandedLyrics(
         key: const ValueKey('lyrics-expanded'),
         lyrics: lyrics,
+        translation: translation,
         position: position,
         onSeek: onSeek,
         onClose: onToggle,
@@ -59,6 +61,7 @@ class PlayerLyricsOverlay extends ConsumerWidget {
         alignment: Alignment.bottomCenter,
         child: _LyricsPreview(
           lyrics: found,
+          translation: translation.lines,
           position: position,
           onTap: onToggle,
         ),
@@ -82,9 +85,11 @@ class _LyricsPreview extends StatelessWidget {
     required this.lyrics,
     required this.position,
     required this.onTap,
+    this.translation,
   });
 
   final Lyrics lyrics;
+  final List<String?>? translation;
   final Duration position;
   final VoidCallback onTap;
 
@@ -96,8 +101,13 @@ class _LyricsPreview extends StatelessWidget {
         ? lyrics.lines[index].text
         : '';
     // Sin tiempos se ofrecen los dos primeros versos como entrada.
-    final current = lyrics.isSynced ? lineAt(active) : lineAt(0);
-    final next = lyrics.isSynced ? lineAt(active + 1) : lineAt(1);
+    final currentIndex = lyrics.isSynced ? active : 0;
+    final current = lineAt(currentIndex);
+    // Con traduccion, debajo va la de la linea que suena en vez de la
+    // siguiente.
+    final translated = translatedLine(translation, lyrics, currentIndex);
+    final next =
+        translated ?? (lyrics.isSynced ? lineAt(active + 1) : lineAt(1));
     final currentStyle = theme.textTheme.titleLarge?.copyWith(
       fontWeight: FontWeight.w800,
       height: 1.2,
@@ -147,13 +157,20 @@ class _LyricsPreview extends StatelessWidget {
               ),
               if (next.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(
-                  next,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: Colors.white.withValues(alpha: 0.55),
-                    fontWeight: FontWeight.w600,
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: Text(
+                    next,
+                    key: ValueKey('next-$next'),
+                    maxLines: translated == null ? 1 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: Colors.white.withValues(
+                        alpha: translated == null ? 0.55 : 0.75,
+                      ),
+                      fontWeight: FontWeight.w600,
+                      fontStyle: translated == null ? null : FontStyle.italic,
+                    ),
                   ),
                 ),
               ],
@@ -188,6 +205,7 @@ class _ExpandedLyrics extends StatelessWidget {
   const _ExpandedLyrics({
     super.key,
     required this.lyrics,
+    required this.translation,
     required this.position,
     required this.onClose,
     required this.topInset,
@@ -195,6 +213,7 @@ class _ExpandedLyrics extends StatelessWidget {
   });
 
   final AsyncValue<Lyrics?> lyrics;
+  final LyricsTranslationState translation;
   final Duration position;
   final VoidCallback onClose;
   final ValueChanged<Duration>? onSeek;
@@ -211,6 +230,7 @@ class _ExpandedLyrics extends StatelessWidget {
               padding: EdgeInsets.only(top: topInset),
               child: PlayerLyricsPanel(
                 lyrics: lyrics,
+                translation: translation.lines,
                 position: position,
                 onSeek: onSeek,
               ),
@@ -219,11 +239,20 @@ class _ExpandedLyrics extends StatelessWidget {
           Positioned(
             right: 12,
             bottom: 12,
-            child: IconButton.filledTonal(
-              key: const Key('lyrics-close'),
-              tooltip: LocaleKeys.lyrics_show_artwork.tr(),
-              onPressed: onClose,
-              icon: const Icon(Icons.image_rounded),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (lyrics.value?.lines.isNotEmpty ?? false) ...[
+                  LyricsTranslateButton(busy: translation.busy),
+                  const SizedBox(width: 8),
+                ],
+                IconButton.filledTonal(
+                  key: const Key('lyrics-close'),
+                  tooltip: LocaleKeys.lyrics_show_artwork.tr(),
+                  onPressed: onClose,
+                  icon: const Icon(Icons.image_rounded),
+                ),
+              ],
             ),
           ),
         ],
@@ -239,11 +268,15 @@ class PlayerLyricsPanel extends StatefulWidget {
     super.key,
     required this.lyrics,
     required this.position,
+    this.translation,
     this.onSeek,
     this.padding = const EdgeInsets.fromLTRB(24, 24, 24, 72),
   });
 
   final AsyncValue<Lyrics?> lyrics;
+
+  /// Traduccion de cada linea, alineada con la letra; null sin traducir.
+  final List<String?>? translation;
   final Duration position;
   final ValueChanged<Duration>? onSeek;
   final EdgeInsets padding;
@@ -306,6 +339,7 @@ class _PlayerLyricsPanelState extends State<PlayerLyricsPanel> {
             _LyricRow(
               key: index == active ? _activeKey : null,
               line: found.lines[index],
+              translation: translatedLine(widget.translation, found, index),
               style: baseStyle,
               // La linea que suena se va rellenando mientras se canta.
               karaoke: index == active ? found.lineWindow(index) : null,
@@ -338,6 +372,7 @@ class _LyricRow extends StatelessWidget {
     super.key,
     required this.line,
     required this.style,
+    this.translation,
     required this.color,
     required this.dimColor,
     required this.position,
@@ -346,6 +381,7 @@ class _LyricRow extends StatelessWidget {
   });
 
   final LyricLine line;
+  final String? translation;
   final TextStyle? style;
   final Color color;
   final Color dimColor;
@@ -359,27 +395,47 @@ class _LyricRow extends StatelessWidget {
   Widget build(BuildContext context) {
     // Las lineas vacias separan estrofas.
     if (line.text.isEmpty) return const SizedBox(height: 18);
+    final original = switch (karaoke) {
+      (final start, final end) => KaraokeLineText(
+        text: line.text,
+        style: style,
+        dimColor: dimColor,
+        fillColor: color,
+        start: start,
+        end: end,
+        position: position,
+      ),
+      null => AnimatedDefaultTextStyle(
+        duration: const Duration(milliseconds: 240),
+        style: (style ?? const TextStyle()).copyWith(color: color),
+        child: Text(line.text),
+      ),
+    };
+    final translated = translation;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
-        child: switch (karaoke) {
-          (final start, final end) => KaraokeLineText(
-            text: line.text,
-            style: style,
-            dimColor: dimColor,
-            fillColor: color,
-            start: start,
-            end: end,
-            position: position,
-          ),
-          null => AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 240),
-            style: (style ?? const TextStyle()).copyWith(color: color),
-            child: Text(line.text),
-          ),
-        },
+        child: translated == null
+            ? original
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  original,
+                  const SizedBox(height: 2),
+                  AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 240),
+                    style: (style ?? const TextStyle()).copyWith(
+                      color: color.withValues(alpha: color.a * 0.7),
+                      fontSize: (style?.fontSize ?? 24) * 0.62,
+                      fontWeight: FontWeight.w600,
+                      fontStyle: FontStyle.italic,
+                    ),
+                    child: Text(translated),
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -485,11 +541,110 @@ class _PlayerLyricsLiveState extends ConsumerState<PlayerLyricsLive> {
     final lyrics = _duration > Duration.zero
         ? ref.watch(lyricsProvider(widget.query.withDuration(_duration)))
         : const AsyncValue<Lyrics?>.loading();
-    return PlayerLyricsPanel(
-      lyrics: lyrics,
-      position: _position,
-      onSeek: widget.player.seek,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+    final translation = watchLyricsTranslation(ref, lyrics.value);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: PlayerLyricsPanel(
+            lyrics: lyrics,
+            translation: translation.lines,
+            position: _position,
+            onSeek: widget.player.seek,
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 72),
+          ),
+        ),
+        if (lyrics.value?.lines.isNotEmpty ?? false)
+          Positioned(
+            right: 12,
+            bottom: 12,
+            child: LyricsTranslateButton(busy: translation.busy),
+          ),
+      ],
+    );
+  }
+}
+
+/// Traduccion de la letra en curso segun el idioma elegido.
+typedef LyricsTranslationState = ({List<String?>? lines, bool busy});
+
+/// Pide la traduccion de [lyrics] si hay un idioma elegido.
+LyricsTranslationState watchLyricsTranslation(WidgetRef ref, Lyrics? lyrics) {
+  final language = ref.watch(lyricsTranslationLanguageProvider);
+  if (language == null || lyrics == null || lyrics.lines.isEmpty) {
+    return (lines: null, busy: false);
+  }
+  final translation = ref.watch(
+    lyricsTranslationProvider((lyrics: lyrics, language: language)),
+  );
+  return (lines: translation.value?.lines, busy: translation.isLoading);
+}
+
+/// Traduccion de la linea [index], o null si no hay o dice lo mismo (la
+/// letra ya estaba en ese idioma).
+@visibleForTesting
+String? translatedLine(List<String?>? translation, Lyrics lyrics, int index) {
+  if (translation == null || index < 0 || index >= translation.length) {
+    return null;
+  }
+  if (index >= lyrics.lines.length) return null;
+  final text = translation[index]?.trim();
+  if (text == null || text.isEmpty) return null;
+  final original = lyrics.lines[index].text.trim();
+  return text.toLowerCase() == original.toLowerCase() ? null : text;
+}
+
+/// Boton para elegir a que idioma traducir la letra, o dejarla original.
+class LyricsTranslateButton extends ConsumerWidget {
+  const LyricsTranslateButton({super.key, this.busy = false});
+
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(lyricsTranslationLanguageProvider);
+    final controller = ref.read(lyricsTranslationLanguageProvider.notifier);
+    return MenuAnchor(
+      menuChildren: [
+        _languageItem(
+          context,
+          label: LocaleKeys.lyrics_translate_off.tr(),
+          selected: selected == null,
+          onPressed: () => controller.select(null),
+        ),
+        for (final MapEntry(key: code, value: name)
+            in lyricsTranslationLanguages.entries)
+          _languageItem(
+            context,
+            label: name,
+            selected: selected == code,
+            onPressed: () => controller.select(code),
+          ),
+      ],
+      builder: (context, menu, _) => IconButton.filledTonal(
+        key: const Key('lyrics-translate'),
+        tooltip: LocaleKeys.lyrics_translate.tr(),
+        isSelected: selected != null,
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        icon: busy
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.translate_rounded),
+      ),
+    );
+  }
+
+  Widget _languageItem(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onPressed,
+  }) {
+    return MenuItemButton(
+      onPressed: onPressed,
+      leadingIcon: Icon(selected ? Icons.check_rounded : null, size: 18),
+      child: Text(label),
     );
   }
 }

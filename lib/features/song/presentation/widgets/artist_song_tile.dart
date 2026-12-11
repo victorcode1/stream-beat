@@ -1,10 +1,12 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
+import 'package:flow_music/features/favorites/presentation/controllers/favorites_controller.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/shared/widgets/song_row.dart';
 import 'package:flutter/material.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-class ArtistSongTile extends StatelessWidget {
+class ArtistSongTile extends ConsumerWidget {
   const ArtistSongTile({
     super.key,
     required this.song,
@@ -23,7 +25,7 @@ class ArtistSongTile extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
@@ -52,6 +54,9 @@ class ArtistSongTile extends StatelessWidget {
           duration: song.duration,
           isCurrent: isCurrent,
           isPlaying: isPlaying,
+          isFavorite: ref
+              .watch(favoriteVideoIdsProvider)
+              .contains(song.videoId),
           padding: const EdgeInsets.all(14),
           onTap: onTap,
           onLongPress: onLongPress,

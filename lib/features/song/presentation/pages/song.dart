@@ -8,6 +8,7 @@ import 'package:flow_music/features/autoplay/presentation/widgets/now_playing_qu
 import 'package:flow_music/features/favorites/presentation/controllers/favorites_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_app_bar_action_controller.dart';
 import 'package:flow_music/features/home/presentation/providers/desktop_queue_rail.dart';
+import 'package:flow_music/features/home/presentation/widgets/now_playing_menu_button.dart';
 import 'package:flow_music/features/lyrics/domain/lyrics.dart';
 import 'package:flow_music/features/lyrics/presentation/widgets/player_lyrics.dart';
 import 'package:flow_music/features/settings/presentation/controllers/karaoke_controller.dart';
@@ -164,6 +165,8 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
                 ),
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
+              // El mismo menu de opciones que la barra de Inicio.
+              actions: const [NowPlayingMenu(), SizedBox(width: 8)],
             )
           : null,
       body: Column(

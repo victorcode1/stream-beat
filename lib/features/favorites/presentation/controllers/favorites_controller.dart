@@ -1,5 +1,6 @@
 import 'package:flow_music/features/favorites/data/favorite_song.dart';
 import 'package:flow_music/features/favorites/data/favorites_repository.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart' show Provider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'favorites_controller.g.dart';
@@ -61,3 +62,11 @@ class FavoritesController extends _$FavoritesController {
     return true;
   }
 }
+
+/// Ids de las canciones favoritas, para marcarlas en cualquier lista.
+final favoriteVideoIdsProvider = Provider<Set<String>>(
+  (ref) => {
+    for (final favorite in ref.watch(favoritesControllerProvider))
+      favorite.videoId,
+  },
+);

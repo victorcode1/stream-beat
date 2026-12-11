@@ -1,5 +1,5 @@
 import 'package:flow_music/features/search/presentation/widgets/search_song.dart';
-import 'package:flow_music/features/search/presentation/pages/list_search.dart';
+import 'package:flow_music/features/search/presentation/widgets/youtube_music_search_extras.dart';
 import 'package:flow_music/features/song/presentation/pages/song.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,9 +20,10 @@ void main() {
         ),
       ),
     );
-    expect(results, isA<SuggestedListSearch>());
+    // Resultados con filtros; «Todo» es la lista de siempre.
+    expect(results, isA<FilteredSearchResults>());
     expect(results, isNot(isA<SongWidget>()));
-    expect((results as SuggestedListSearch).searchQuery, 'previous search');
+    expect((results as FilteredSearchResults).query, 'previous search');
     delegate.dispose();
   });
 }

@@ -5,6 +5,7 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/search/data/search_history_repository.dart';
 import 'package:flow_music/features/search/presentation/controllers/search_history_controller.dart';
 import 'package:flow_music/features/search/presentation/pages/list_search.dart';
+import 'package:flow_music/features/search/presentation/widgets/youtube_music_search_extras.dart';
 import 'package:flow_music/shared/voice_search/voice_search_button.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -98,9 +99,11 @@ class ViewSearchDelegate extends SearchDelegate<void> {
   @override
   Widget buildResults(BuildContext context) {
     return query.isNotEmpty
-        ? SuggestedListSearch(
-            searchQuery: query,
-            onSelect: (_) => close(context, null),
+        ? FilteredSearchResults(
+            // Una busqueda nueva vuelve al filtro «Todo».
+            key: ValueKey(query),
+            query: query,
+            onSelect: () => close(context, null),
           )
         : Center(
             child: Padding(
@@ -126,7 +129,7 @@ class ViewSearchDelegate extends SearchDelegate<void> {
       );
     }
 
-    return SuggestedListSearch(
+    final results = SuggestedListSearch(
       searchQuery: query,
       onSelect: (_) {
         final normalized = normalizeSearchQuery(query);
@@ -140,6 +143,19 @@ class ViewSearchDelegate extends SearchDelegate<void> {
         }
         close(context, null);
       },
+    );
+    return Column(
+      children: [
+        SearchQuerySuggestions(
+          query: query,
+          onSearch: (suggestion) {
+            query = suggestion;
+            showResults(context);
+          },
+          onFill: (suggestion) => query = '$suggestion ',
+        ),
+        Expanded(child: results),
+      ],
     );
   }
 }

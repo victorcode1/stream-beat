@@ -8,6 +8,8 @@ const _developerName = 'Victor Flores';
 const _developerEmail = 'victorflores20511@gmail.com';
 const _developerPhone = '50762395182';
 final _developerGitHubUri = Uri.parse('https://github.com/victorcode1');
+final _developerLinksUri = Uri.parse('https://link.victorf.dev/');
+const _developerLinksLabel = 'link.victorf.dev';
 
 class DeveloperContactCard extends StatelessWidget {
   const DeveloperContactCard({super.key});
@@ -30,6 +32,11 @@ class DeveloperContactCard extends StatelessWidget {
           final details = _DeveloperDetails(theme: theme);
           final actions = _ContactActions(
             onEmail: () => _openEmail(context),
+            onLinks: () => _openUri(
+              context,
+              _developerLinksUri,
+              mode: LaunchMode.externalApplication,
+            ),
             onGitHub: () => _openUri(context, _developerGitHubUri),
             onTelegram: () => _openTelegram(context),
             onWhatsApp: () => _openWhatsApp(context),
@@ -228,6 +235,23 @@ class _DeveloperDetails extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 3),
+        Row(
+          children: [
+            Icon(Icons.link_rounded, size: 15, color: colors.primary),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                _developerLinksLabel,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -236,12 +260,14 @@ class _DeveloperDetails extends StatelessWidget {
 class _ContactActions extends StatelessWidget {
   const _ContactActions({
     required this.onEmail,
+    required this.onLinks,
     required this.onGitHub,
     required this.onTelegram,
     required this.onWhatsApp,
   });
 
   final VoidCallback onEmail;
+  final VoidCallback onLinks;
   final VoidCallback onGitHub;
   final VoidCallback onTelegram;
   final VoidCallback onWhatsApp;
@@ -256,6 +282,11 @@ class _ContactActions extends StatelessWidget {
           onPressed: onEmail,
           icon: const Icon(Icons.mail_outline_rounded),
           label: Text(LocaleKeys.contact_me.tr()),
+        ),
+        FilledButton.tonalIcon(
+          onPressed: onLinks,
+          icon: const Icon(Icons.link_rounded),
+          label: Text(LocaleKeys.developer_links.tr()),
         ),
         OutlinedButton.icon(
           onPressed: onGitHub,

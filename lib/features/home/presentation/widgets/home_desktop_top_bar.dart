@@ -12,9 +12,11 @@ import 'package:flow_music/features/playlists/presentation/widgets/playlist_acti
 import 'package:flow_music/features/search/data/search_history_repository.dart';
 import 'package:flow_music/features/search/presentation/controllers/search_history_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
+import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_catalog_providers.dart';
 import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_account_button.dart';
 import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
 import 'package:flow_music/shared/voice_search/voice_search_button.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -38,6 +40,10 @@ class HomeDesktopTopBar extends ConsumerStatefulWidget {
 }
 
 class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
+  /// Busquedas recientes y sugerencias de YouTube Music en el desplegable.
+  static const _maxRecentOptions = 4;
+  static const _maxSuggestionOptions = 6;
+
   late final FocusNode _focusNode;
 
   @override
@@ -276,12 +282,33 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
       textEditingController: controller,
       focusNode: _focusNode,
       displayStringForOption: (option) => option,
-      optionsBuilder: (textEditingValue) {
-        final filter = normalizeSearchQuery(
-          textEditingValue.text,
-        ).toLowerCase();
+      // Busquedas recientes que coinciden y, debajo, las sugerencias de
+      // YouTube Music para lo que se esta escribiendo.
+      optionsBuilder: (textEditingValue) async {
+        final text = normalizeSearchQuery(textEditingValue.text);
+        final filter = text.toLowerCase();
         if (filter.isEmpty) return history;
-        return history.where((query) => query.toLowerCase().contains(filter));
+        final recent = history
+            .where((query) => query.toLowerCase().contains(filter))
+            .take(_maxRecentOptions)
+            .toList();
+        if (kIsWeb) return recent;
+        List<String> suggestions;
+        try {
+          suggestions = await ref
+              .read(youtubeMusicCatalogProvider)
+              .fetchSearchSuggestions(text)
+              .timeout(const Duration(seconds: 3));
+        } catch (_) {
+          suggestions = const [];
+        }
+        final seen = {for (final query in recent) query.toLowerCase(), filter};
+        return [
+          ...recent,
+          ...suggestions
+              .where((suggestion) => seen.add(suggestion.toLowerCase()))
+              .take(_maxSuggestionOptions),
+        ];
       },
       onSelected: (query) {
         unawaited(
@@ -352,28 +379,31 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 2),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                LocaleKeys.recent_searches.tr(),
-                                style: desktopTheme.textTheme.titleSmall
-                                    ?.copyWith(fontWeight: FontWeight.w700),
+                      if (options.any(history.contains))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 8, 2),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  LocaleKeys.recent_searches.tr(),
+                                  style: desktopTheme.textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
                               ),
-                            ),
-                            TextButton(
-                              onPressed: () => ref
-                                  .read(
-                                    searchHistoryControllerProvider.notifier,
-                                  )
-                                  .clear(),
-                              child: Text(LocaleKeys.clear_search_history.tr()),
-                            ),
-                          ],
+                              TextButton(
+                                onPressed: () => ref
+                                    .read(
+                                      searchHistoryControllerProvider.notifier,
+                                    )
+                                    .clear(),
+                                child: Text(
+                                  LocaleKeys.clear_search_history.tr(),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
                       Flexible(
                         child: ListView(
                           padding: const EdgeInsets.only(bottom: 8),
@@ -382,8 +412,10 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                               .map(
                                 (query) => ListTile(
                                   dense: true,
-                                  leading: const Icon(
-                                    Icons.history_rounded,
+                                  leading: Icon(
+                                    history.contains(query)
+                                        ? Icons.history_rounded
+                                        : Icons.search_rounded,
                                     size: 18,
                                   ),
                                   title: Text(
@@ -392,19 +424,21 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   onTap: () => onSelected(query),
-                                  trailing: IconButton(
-                                    tooltip: LocaleKeys
-                                        .remove_search_history_item
-                                        .tr(),
-                                    onPressed: () => ref
-                                        .read(
-                                          searchHistoryControllerProvider
-                                              .notifier,
-                                        )
-                                        .remove(query),
-                                    iconSize: 16,
-                                    icon: const Icon(Icons.close_rounded),
-                                  ),
+                                  trailing: !history.contains(query)
+                                      ? null
+                                      : IconButton(
+                                          tooltip: LocaleKeys
+                                              .remove_search_history_item
+                                              .tr(),
+                                          onPressed: () => ref
+                                              .read(
+                                                searchHistoryControllerProvider
+                                                    .notifier,
+                                              )
+                                              .remove(query),
+                                          iconSize: 16,
+                                          icon: const Icon(Icons.close_rounded),
+                                        ),
                                 ),
                               )
                               .toList(growable: false),

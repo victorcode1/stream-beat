@@ -1,7 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+
+/// Tamaño de cada pedazo que el proxy pide a YouTube. Los tramos grandes se
+/// entregan lentisimo; los de pocos MB, a toda velocidad.
+const upstreamChunkBytes = 4 * 1024 * 1024;
 
 final RemoteAudioProxy remoteAudioProxy = RemoteAudioProxy();
 
@@ -30,6 +35,15 @@ Future<String> prepareRemoteAudioUrl({
 /// solicita (incluidos rangos), por lo que no descarga la cancion completa
 /// antes de empezar a reproducirla.
 class RemoteAudioProxy {
+  RemoteAudioProxy({int? chunkBytes}) : _chunkBytesOverride = chunkBytes;
+
+  /// Solo para pruebas; null usa [upstreamChunkBytes]. Es anulable para que
+  /// un proxy creado antes de una recarga en caliente no quede con null.
+  final int? _chunkBytesOverride;
+
+  /// Bytes por pedazo pedido a YouTube; ver [upstreamChunkBytes].
+  int get chunkBytes => _chunkBytesOverride ?? upstreamChunkBytes;
+
   HttpServer? _server;
 
   /// Un solo cliente para todas las peticiones de AVPlayer: conserva las
@@ -154,44 +168,22 @@ class RemoteAudioProxy {
         method == 'GET' &&
         byteRange != null &&
         _usesYoutubeQueryRange(source.uri);
-    final upstreamUri = useQueryRange
-        ? _uriWithRange(
-            source.uri,
-            byteRange,
-            contentLength: source.contentLength,
-          )
-        : source.uri;
+    // El tramo pedido, con su fin real si se conoce el tamaño.
+    final wanted = useQueryRange
+        ? byteRange.resolve(contentLength: source.contentLength)
+        : null;
+    final firstChunk = wanted?.firstChunk(chunkBytes);
 
     try {
-      final upstreamRequest = await _upstreamClient.openUrl(
-        method,
-        upstreamUri,
+      final upstreamResponse = await _openUpstream(
+        method: method,
+        uri: firstChunk == null
+            ? source.uri
+            : _uriWithRange(source.uri, firstChunk),
+        localRequest: localRequest,
+        source: source,
+        dropRangeHeaders: useQueryRange,
       );
-      final upstreamHost = upstreamRequest.headers.value(
-        HttpHeaders.hostHeader,
-      );
-      upstreamRequest.headers.clear();
-      upstreamRequest.headers.set(HttpHeaders.contentLengthHeader, '0');
-      localRequest.headers.forEach((name, values) {
-        final normalizedName = name.toLowerCase();
-        if (normalizedName != HttpHeaders.hostHeader &&
-            (!useQueryRange ||
-                (normalizedName != HttpHeaders.rangeHeader &&
-                    normalizedName != 'if-range'))) {
-          upstreamRequest.headers.set(name, values.join(', '));
-        }
-      });
-      // Las cabeceras de la fuente tienen prioridad sobre las que AVPlayer
-      // envia al servidor local (User-Agent, Cookie, etc.).
-      for (final header in source.requestHeaders.entries) {
-        upstreamRequest.headers.set(header.key, header.value);
-      }
-      if (upstreamHost != null) {
-        upstreamRequest.headers.set(HttpHeaders.hostHeader, upstreamHost);
-      }
-      upstreamRequest.maxRedirects = 20;
-
-      final upstreamResponse = await upstreamRequest.close();
       debugPrint(
         'Remote audio proxy upstream: ${upstreamResponse.statusCode} '
         'mode=${useQueryRange ? 'query' : 'header'} '
@@ -210,11 +202,15 @@ class RemoteAudioProxy {
           useQueryRange &&
           upstreamResponse.statusCode >= 200 &&
           upstreamResponse.statusCode < 300;
-      if (successfulQueryRange) {
-        final responseRange = byteRange.resolve(
-          contentLength: source.contentLength,
-          responseLength: upstreamResponse.contentLength,
-        );
+      // Sin el tamaño total se sirve lo que entregue la primera respuesta.
+      final responseRange = successfulQueryRange
+          ? (wanted!.end != null
+                ? wanted
+                : byteRange.resolve(
+                    responseLength: upstreamResponse.contentLength,
+                  ))
+          : null;
+      if (responseRange != null) {
         localResponse.statusCode = HttpStatus.partialContent;
         localResponse.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
         localResponse.headers.set(
@@ -235,7 +231,17 @@ class RemoteAudioProxy {
         // `addStream` respeta la contrapresion: si AVPlayer deja de leer,
         // pausa la descarga en vez de acumular la cancion en memoria. Si el
         // reproductor cierra la peticion, se cancela y se libera la conexion.
-        await localResponse.addStream(upstreamResponse);
+        await localResponse.addStream(
+          responseRange == null || wanted!.end == null
+              ? upstreamResponse
+              : _chunkedBody(
+                  first: upstreamResponse,
+                  firstChunk: firstChunk!,
+                  wanted: wanted,
+                  localRequest: localRequest,
+                  source: source,
+                ),
+        );
       }
       await localResponse.close();
     } catch (error) {
@@ -247,6 +253,73 @@ class RemoteAudioProxy {
         // El reproductor cerro la solicitud al cambiar de cancion.
       }
     }
+  }
+
+  /// YouTube entrega a ~30 KB/s los tramos grandes pedidos de una vez (un
+  /// podcast de 2 h nunca terminaba de cargar), pero rapido los de pocos MB.
+  /// Por eso el tramo que pide AVPlayer se baja en pedazos seguidos y se le
+  /// entrega como una sola respuesta.
+  Stream<List<int>> _chunkedBody({
+    required HttpClientResponse first,
+    required _ByteRange firstChunk,
+    required _ByteRange wanted,
+    required HttpRequest localRequest,
+    required _RemoteAudioSource source,
+  }) async* {
+    yield* first;
+    var chunk = firstChunk;
+    while (true) {
+      final next = wanted.chunkAfter(chunk, chunkBytes);
+      if (next == null) return;
+      final response = await _openUpstream(
+        method: 'GET',
+        uri: _uriWithRange(source.uri, next),
+        localRequest: localRequest,
+        source: source,
+        dropRangeHeaders: true,
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        await response.drain<void>();
+        throw HttpException(
+          'Upstream chunk ${next.start}-${next.end} failed: '
+          '${response.statusCode}',
+        );
+      }
+      yield* response;
+      chunk = next;
+    }
+  }
+
+  Future<HttpClientResponse> _openUpstream({
+    required String method,
+    required Uri uri,
+    required HttpRequest localRequest,
+    required _RemoteAudioSource source,
+    required bool dropRangeHeaders,
+  }) async {
+    final upstreamRequest = await _upstreamClient.openUrl(method, uri);
+    final upstreamHost = upstreamRequest.headers.value(HttpHeaders.hostHeader);
+    upstreamRequest.headers.clear();
+    upstreamRequest.headers.set(HttpHeaders.contentLengthHeader, '0');
+    localRequest.headers.forEach((name, values) {
+      final normalizedName = name.toLowerCase();
+      if (normalizedName != HttpHeaders.hostHeader &&
+          (!dropRangeHeaders ||
+              (normalizedName != HttpHeaders.rangeHeader &&
+                  normalizedName != 'if-range'))) {
+        upstreamRequest.headers.set(name, values.join(', '));
+      }
+    });
+    // Las cabeceras de la fuente tienen prioridad sobre las que AVPlayer
+    // envia al servidor local (User-Agent, Cookie, etc.).
+    for (final header in source.requestHeaders.entries) {
+      upstreamRequest.headers.set(header.key, header.value);
+    }
+    if (upstreamHost != null) {
+      upstreamRequest.headers.set(HttpHeaders.hostHeader, upstreamHost);
+    }
+    upstreamRequest.maxRedirects = 20;
+    return upstreamRequest.close();
   }
 
   Future<void> close() async {
@@ -301,6 +374,25 @@ class _ByteRange {
     return this;
   }
 
+  /// Primer pedazo de como mucho [size] bytes; el mismo tramo si no se
+  /// conoce su fin.
+  _ByteRange firstChunk(int size) {
+    final last = end;
+    if (last == null) return this;
+    return _ByteRange(start, min(last, start + size - 1));
+  }
+
+  /// Pedazo que sigue a [previous] dentro de este tramo; null al terminar.
+  _ByteRange? chunkAfter(_ByteRange previous, int size) {
+    final last = end;
+    final previousEnd = previous.end;
+    if (last == null || previousEnd == null || previousEnd >= last) {
+      return null;
+    }
+    final nextStart = previousEnd + 1;
+    return _ByteRange(nextStart, min(last, nextStart + size - 1));
+  }
+
   String contentRangeHeader(int? contentLength) {
     final resolvedEnd = end?.toString() ?? '*';
     final total = contentLength?.toString() ?? '*';
@@ -313,16 +405,11 @@ bool _usesYoutubeQueryRange(Uri uri) {
   return client != null && client.toUpperCase() != 'ANDROID';
 }
 
-Uri _uriWithRange(Uri uri, _ByteRange range, {required int? contentLength}) {
-  final end =
-      range.end ??
-      (contentLength != null && contentLength > range.start
-          ? contentLength - 1
-          : null);
+Uri _uriWithRange(Uri uri, _ByteRange range) {
   return uri.replace(
     queryParameters: {
       ...uri.queryParameters,
-      'range': '${range.start}-${end?.toString() ?? ''}',
+      'range': '${range.start}-${range.end?.toString() ?? ''}',
     },
   );
 }

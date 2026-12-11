@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:audio_service/audio_service.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart' as ja;
@@ -7,6 +8,7 @@ class TestPlayer extends ja.AudioPlayer {
   double testVolume = 1;
   Completer<void>? volumeGate;
   final loaded = <String>[];
+  final loadedUrls = <String>[];
   final positions = StreamController<Duration>.broadcast();
 
   @override
@@ -25,7 +27,9 @@ class TestPlayer extends ja.AudioPlayer {
     Duration? initialPosition,
     ja.ShuffleOrder? shuffleOrder,
   }) async {
-    loaded.add((sources.single as ja.IndexedAudioSource).tag.id as String);
+    final source = sources.single as ja.IndexedAudioSource;
+    loaded.add(source.tag.id as String);
+    if (source is ja.UriAudioSource) loadedUrls.add(source.uri.toString());
     return duration;
   }
 
@@ -148,5 +152,110 @@ void main() {
     expect(player.volume, 1);
     await handler.dispose();
     await player.positions.close();
+  });
+
+  test('fades and track changes keep the volume the user chose', () async {
+    final player = TestPlayer();
+    final handler = FlowAudioHandler(audioPlayer: player);
+    handler.setSmoothTransitions(false);
+    await handler.player.setVolume(0.5);
+    expect(player.volume, 0.5);
+    await handler.playUrl(
+      url: 'https://example.com/a.mp3',
+      id: 'a',
+      title: 'A',
+      artist: 'Artist',
+    );
+    expect(player.volume, 0.5);
+    await handler.setAppInBackground(true);
+    expect(player.volume, 0.5);
+    await handler.player.setVolume(0);
+    expect(player.volume, 0);
+    await handler.dispose();
+    await player.positions.close();
+  });
+
+  group('stalled network audio', () {
+    QueuedTrack fresh(String id, int attempt) => QueuedTrack(
+      id: id,
+      title: 'A',
+      artist: 'Artist',
+      url: 'https://example.com/a-$attempt.mp3',
+    );
+
+    test('reloads with a fresh link while the audio never loads', () async {
+      final player = TestPlayer();
+      final handler = FlowAudioHandler(
+        audioPlayer: player,
+        stallTimeout: const Duration(milliseconds: 120),
+        stallCheckInterval: const Duration(milliseconds: 20),
+      );
+      handler.setSmoothTransitions(false);
+      var attempts = 0;
+      handler.refreshStalledTrack = (id) async => fresh(id, ++attempts);
+      await handler.playUrl(
+        url: 'https://example.com/a.mp3',
+        id: 'a',
+        title: 'A',
+        artist: 'Artist',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      expect(attempts, 1);
+      expect(player.loadedUrls, [
+        'https://example.com/a.mp3',
+        'https://example.com/a-1.mp3',
+      ]);
+      await handler.dispose();
+      await player.positions.close();
+    });
+
+    test('reports an error after the last retry instead of hanging', () async {
+      final player = TestPlayer();
+      final handler = FlowAudioHandler(
+        audioPlayer: player,
+        stallTimeout: const Duration(milliseconds: 60),
+        stallCheckInterval: const Duration(milliseconds: 10),
+      );
+      handler.setSmoothTransitions(false);
+      var attempts = 0;
+      handler.refreshStalledTrack = (id) async => fresh(id, ++attempts);
+      await handler.playUrl(
+        url: 'https://example.com/a.mp3',
+        id: 'a',
+        title: 'A',
+        artist: 'Artist',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(attempts, FlowAudioHandler.maxStallRetries);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.error,
+      );
+      await handler.dispose();
+      await player.positions.close();
+    });
+
+    test('a paused track is not treated as stalled', () async {
+      final player = TestPlayer();
+      final handler = FlowAudioHandler(
+        audioPlayer: player,
+        stallTimeout: const Duration(milliseconds: 60),
+        stallCheckInterval: const Duration(milliseconds: 10),
+      );
+      handler.setSmoothTransitions(false);
+      var attempts = 0;
+      handler.refreshStalledTrack = (id) async => fresh(id, ++attempts);
+      await handler.playUrl(
+        url: 'https://example.com/a.mp3',
+        id: 'a',
+        title: 'A',
+        artist: 'Artist',
+      );
+      await handler.pause();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(attempts, 0);
+      await handler.dispose();
+      await player.positions.close();
+    });
   });
 }

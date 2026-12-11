@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 const _visionOsUserAgent =
@@ -52,37 +53,108 @@ Future<String?> fetchVisionOsHlsUrl(
 }) async {
   final httpClient = client ?? http.Client();
   try {
-    final visitorData = await _visitorData(httpClient);
-    final context = Map<String, dynamic>.of(
-      youtubeVisionOsClient.payload['context']['client']
-          as Map<String, dynamic>,
-    )..['visitorData'] = visitorData;
-    final response = await httpClient
-        .post(
-          Uri.parse(youtubeVisionOsClient.apiUrl),
-          headers: {
-            ...youtubeVisionOsClient.headers.cast<String, String>(),
-            'Content-Type': 'application/json',
-            'Origin': 'https://www.youtube.com',
-            'X-Goog-Visitor-Id': visitorData,
-          },
-          body: jsonEncode({
-            'context': {'client': context},
-            'videoId': videoId,
-            'contentCheckOk': true,
-            'racyCheckOk': true,
-          }),
-        )
-        .timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) return null;
-    return parseHlsManifestUrl(
-      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
-    );
+    final player = await _visionOsPlayer(httpClient, videoId);
+    return player == null ? null : parseHlsManifestUrl(player);
   } catch (error) {
     debugPrint('visionOS HLS failed for $videoId: $error');
     return null;
   } finally {
     if (client == null) httpClient.close();
+  }
+}
+
+/// Respuesta de `/player` del cliente de visionOS, o null si no es 200.
+Future<Map<String, dynamic>?> _visionOsPlayer(
+  http.Client client,
+  String videoId,
+) async {
+  final visitorData = await _visitorData(client);
+  final context = Map<String, dynamic>.of(
+    youtubeVisionOsClient.payload['context']['client'] as Map<String, dynamic>,
+  )..['visitorData'] = visitorData;
+  final response = await client
+      .post(
+        Uri.parse(youtubeVisionOsClient.apiUrl),
+        headers: {
+          ...youtubeVisionOsClient.headers.cast<String, String>(),
+          'Content-Type': 'application/json',
+          'Origin': 'https://www.youtube.com',
+          'X-Goog-Visitor-Id': visitorData,
+        },
+        body: jsonEncode({
+          'context': {'client': context},
+          'videoId': videoId,
+          'contentCheckOk': true,
+          'racyCheckOk': true,
+        }),
+      )
+      .timeout(const Duration(seconds: 15));
+  if (response.statusCode != 200) return null;
+  return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+}
+
+/// Pistas de solo audio de una respuesta de `/player`.
+///
+/// youtube_explode 3.1.0 falla ("Null check operator") al leer la lista HLS
+/// de los videos generados al vuelo (`otf`), cuyas pistas de video no traen
+/// tamano, y descarta tambien el audio, que si viene completo. Aqui se lee
+/// directo de `adaptiveFormats`.
+@visibleForTesting
+List<AudioOnlyStreamInfo> parseAudioFormats(
+  String videoId,
+  Map<String, dynamic> playerResponse,
+) {
+  final status = playerResponse['playabilityStatus'];
+  if (status is! Map || status['status'] != 'OK') return const [];
+  final streaming = playerResponse['streamingData'];
+  final formats = streaming is Map ? streaming['adaptiveFormats'] : null;
+  if (formats is! List) return const [];
+
+  final streams = <AudioOnlyStreamInfo>[];
+  for (final format in formats.whereType<Map>()) {
+    final mime = format['mimeType'];
+    final url = format['url'];
+    final length = int.tryParse('${format['contentLength']}');
+    if (mime is! String || !mime.startsWith('audio/')) continue;
+    if (url is! String || url.isEmpty || length == null) continue;
+    final MediaType codec;
+    try {
+      codec = MediaType.parse(mime);
+    } on FormatException {
+      continue;
+    }
+    streams.add(
+      AudioOnlyStreamInfo(
+        VideoId(videoId),
+        format['itag'] as int? ?? 0,
+        Uri.parse(url),
+        StreamContainer.parse(codec.subtype),
+        FileSize(length),
+        Bitrate(format['bitrate'] as int? ?? 0),
+        codec.parameters['codecs'] ?? '',
+        format['audioQuality'] as String? ?? '',
+        const [],
+        codec,
+        null,
+      ),
+    );
+  }
+  return streams;
+}
+
+/// Audio de visionOS leido sin youtube_explode, para cuando su parser falla.
+Future<StreamManifest?> _visionOsAudioManifest(String videoId) async {
+  final client = http.Client();
+  try {
+    final player = await _visionOsPlayer(client, videoId);
+    if (player == null) return null;
+    final audio = parseAudioFormats(videoId, player);
+    return audio.isEmpty ? null : StreamManifest(audio);
+  } catch (error) {
+    debugPrint('visionOS audio fallback failed for $videoId: $error');
+    return null;
+  } finally {
+    client.close();
   }
 }
 
@@ -132,6 +204,8 @@ Future<StreamManifest> getPlaybackManifest(
     if (manifest.audioOnly.isNotEmpty) return manifest;
   } catch (error) {
     debugPrint('visionOS manifest failed for $videoId: $error');
+    final fallback = await _visionOsAudioManifest(videoId);
+    if (fallback != null) return fallback;
   }
   return streams.getManifest(videoId);
 }

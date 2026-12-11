@@ -1,17 +1,15 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/now_playing_provider.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
-import 'package:flow_music/features/favorites/presentation/controllers/favorites_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_app_bar_action_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_app_bar_view_state.dart';
-import 'package:flow_music/features/home/presentation/controllers/now_playing_details_view_state.dart';
 import 'package:flow_music/features/home/presentation/providers/text_search.dart';
 import 'package:flow_music/features/home/presentation/widgets/home_app_bar_title.dart';
+import 'package:flow_music/features/home/presentation/widgets/now_playing_menu_button.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
 import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_account_button.dart';
 import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
 import 'package:flow_music/shared/voice_search/voice_search_button.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -76,23 +74,6 @@ class _AppAbarMainState extends ConsumerState<AppAbarMain> {
       nowPlayingTitle: nowPlayingTitle,
       showNowPlayingTitle: widget.showNowPlayingTitle,
     );
-    final detailsState = NowPlayingDetailsViewState.fromPlayback(
-      item: viewState.nowPlayingItem,
-      isDownloaded: songState.hasDownloadedCurrentMedia,
-      isOfflineSaved: songState.hasOfflineCurrentAudio,
-      isLoading: songState.isLoading,
-      isDownloading: songState.isDownloading,
-      isSavingOffline: songState.isSavingOffline,
-      downloadProgress: songState.downloadProgress,
-      offlineProgress: songState.offlineProgress,
-      isFavorite:
-          widget.showNowPlayingDetails &&
-          viewState.nowPlayingItem.videoId.isNotEmpty &&
-          ref
-              .watch(favoritesControllerProvider)
-              .any((fav) => fav.videoId == viewState.nowPlayingItem.videoId),
-    );
-
     return AppBar(
       // Transparente para integrarse con el fondo ambiente (gradiente teñido
       // por el acento); antes era un bloque solido que no combinaba con el
@@ -115,14 +96,9 @@ class _AppAbarMainState extends ConsumerState<AppAbarMain> {
             )
           : null,
       title: widget.showNowPlayingDetails
-          ? _NowPlayingDetailsBar(
-              state: detailsState,
-              onSelected: (action) => actions.handleNowPlayingMenuAction(
-                context: context,
-                action: action,
-                item: detailsState.item,
-              ),
-            )
+          // El centro va vacio: titulo y artista ya estan grandes en el
+          // reproductor, repetirlos aqui solo hacia ruido.
+          ? const Row(children: [Spacer(), NowPlayingMenu()])
           : isSearchingSection
           ? TextField(
               controller: ref.watch(searchProvider),
@@ -209,157 +185,6 @@ class _AppAbarMainState extends ConsumerState<AppAbarMain> {
           const SizedBox(width: 10),
           const SizedBox(width: 12),
         ],
-      ],
-    );
-  }
-}
-
-class _NowPlayingDetailsBar extends StatelessWidget {
-  final NowPlayingDetailsViewState state;
-  final ValueChanged<HomeAppBarMenuAction> onSelected;
-
-  const _NowPlayingDetailsBar({required this.state, required this.onSelected});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        // El centro va vacio: titulo y artista ya estan grandes en el
-        // reproductor, repetirlos aqui solo hacia ruido.
-        const Spacer(),
-        _NowPlayingMenuButton(state: state, onSelected: onSelected),
-      ],
-    );
-  }
-}
-
-class _NowPlayingMenuButton extends StatelessWidget {
-  final NowPlayingDetailsViewState state;
-  final ValueChanged<HomeAppBarMenuAction> onSelected;
-
-  const _NowPlayingMenuButton({required this.state, required this.onSelected});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final downloadLabel = state.isDownloaded
-        ? LocaleKeys.view_downloaded_file.tr()
-        : state.item.isVideo
-        ? LocaleKeys.download_video.tr()
-        : LocaleKeys.download_audio.tr();
-    final offlineLabel = state.isOfflineSaved
-        ? LocaleKeys.remove_offline.tr()
-        : LocaleKeys.save_offline.tr();
-
-    return SizedBox(
-      width: 38,
-      height: 38,
-      child: PopupMenuButton<HomeAppBarMenuAction>(
-        tooltip: LocaleKeys.audio_tools.tr(),
-        icon: Icon(Icons.more_vert_rounded, color: colors.onSurface),
-        onSelected: onSelected,
-        itemBuilder: (context) => [
-          PopupMenuItem(
-            value: HomeAppBarMenuAction.toggleVideo,
-            child: _NowPlayingMenuRow(
-              icon: state.item.isVideo
-                  ? Icons.videocam_rounded
-                  : Icons.videocam_outlined,
-              label: LocaleKeys.video.tr(),
-            ),
-          ),
-          PopupMenuItem(
-            value: HomeAppBarMenuAction.queue,
-            child: _NowPlayingMenuRow(
-              icon: Icons.queue_music_rounded,
-              label: LocaleKeys.queue.tr(),
-            ),
-          ),
-          PopupMenuItem(
-            value: HomeAppBarMenuAction.share,
-            child: _NowPlayingMenuRow(
-              icon: Icons.ios_share_rounded,
-              label: LocaleKeys.share.tr(),
-            ),
-          ),
-          const PopupMenuDivider(),
-          PopupMenuItem(
-            value: HomeAppBarMenuAction.favorite,
-            child: _NowPlayingMenuRow(
-              icon: state.isFavorite
-                  ? Icons.favorite_rounded
-                  : Icons.favorite_border_rounded,
-              label: state.isFavorite
-                  ? LocaleKeys.remove_from_favorites.tr()
-                  : LocaleKeys.add_to_favorites.tr(),
-            ),
-          ),
-          PopupMenuItem(
-            value: HomeAppBarMenuAction.addToPlaylist,
-            child: _NowPlayingMenuRow(
-              icon: Icons.playlist_add_rounded,
-              label: LocaleKeys.add_to_playlist.tr(),
-            ),
-          ),
-          PopupMenuItem(
-            value: HomeAppBarMenuAction.sleepTimer,
-            child: _NowPlayingMenuRow(
-              icon: Icons.bedtime_rounded,
-              label: LocaleKeys.sleep_timer.tr(),
-            ),
-          ),
-          PopupMenuItem(
-            value: HomeAppBarMenuAction.audioTools,
-            child: _NowPlayingMenuRow(
-              icon: Icons.tune_rounded,
-              label: LocaleKeys.audio_tools.tr(),
-            ),
-          ),
-          if (!kIsWeb) ...[
-            const PopupMenuDivider(),
-            PopupMenuItem(
-              value: HomeAppBarMenuAction.download,
-              enabled: !state.isLoading,
-              child: _NowPlayingMenuRow(
-                icon: state.isDownloaded
-                    ? Icons.folder_open_rounded
-                    : Icons.download_rounded,
-                label: downloadLabel,
-              ),
-            ),
-            PopupMenuItem(
-              value: HomeAppBarMenuAction.offline,
-              enabled: !state.item.isVideo && !state.isLoading,
-              child: _NowPlayingMenuRow(
-                icon: state.isOfflineSaved
-                    ? Icons.offline_pin_rounded
-                    : Icons.offline_bolt_rounded,
-                label: offlineLabel,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _NowPlayingMenuRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _NowPlayingMenuRow({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: colors.primary),
-        const SizedBox(width: 12),
-        Flexible(
-          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
       ],
     );
   }

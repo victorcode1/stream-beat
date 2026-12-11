@@ -17,9 +17,14 @@ const Duration positionUpdateInterval = Duration(milliseconds: 250);
 /// controles basicos). La carga de fuentes y la cola nativa del autoplay
 /// quedan en `FlowAudioHandler`.
 class FlowPlayer {
-  FlowPlayer(this._player);
+  FlowPlayer(this._player, {Future<void> Function(double volume)? onSetVolume})
+    : _onSetVolume = onSetVolume;
 
   final ja.AudioPlayer _player;
+
+  /// El handler combina este volumen con sus fundidos; sin el, se aplica
+  /// directo al reproductor.
+  final Future<void> Function(double volume)? _onSetVolume;
 
   PlayerState get state => _mapState(_player.playerState);
 
@@ -55,7 +60,8 @@ class FlowPlayer {
   }
 
   Future<void> stop() => _player.stop();
-  Future<void> setVolume(double volume) => _player.setVolume(volume);
+  Future<void> setVolume(double volume) =>
+      _onSetVolume?.call(volume) ?? _player.setVolume(volume);
   Future<void> setPlaybackRate(double rate) => _player.setSpeed(rate);
 
   static PlayerState _mapState(ja.PlayerState state) {

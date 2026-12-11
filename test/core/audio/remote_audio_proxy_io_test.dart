@@ -10,6 +10,7 @@ void main() {
   String? receivedAuthorization;
   String? receivedRange;
   String? receivedQueryRange;
+  final queryRanges = <String>[];
 
   const audioBytes = <int>[0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -17,6 +18,7 @@ void main() {
     receivedAuthorization = null;
     receivedRange = null;
     receivedQueryRange = null;
+    queryRanges.clear();
     client = HttpClient();
     proxy = RemoteAudioProxy();
     upstreamServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -26,6 +28,7 @@ void main() {
       );
       receivedRange = request.headers.value(HttpHeaders.rangeHeader);
       receivedQueryRange = request.uri.queryParameters['range'];
+      if (receivedQueryRange != null) queryRanges.add(receivedQueryRange!);
 
       var first = 0;
       var last = audioBytes.length - 1;
@@ -135,6 +138,35 @@ void main() {
       expect(body, audioBytes);
     },
   );
+
+  test('downloads a long range from YouTube in small pieces', () async {
+    // YouTube entrega lentisimo los tramos grandes pedidos de una vez.
+    final chunkedProxy = RemoteAudioProxy(chunkBytes: 4);
+    addTearDown(chunkedProxy.close);
+    final localUrl = await chunkedProxy.register(
+      url:
+          'http://${upstreamServer.address.address}:${upstreamServer.port}/stream?c=WEB',
+      mimeType: 'audio/mp4',
+      contentLength: audioBytes.length,
+    );
+
+    final request = await client.getUrl(Uri.parse(localUrl));
+    request.headers.set(HttpHeaders.rangeHeader, 'bytes=1-');
+    final response = await request.close();
+    final body = await response.fold<List<int>>(
+      <int>[],
+      (bytes, chunk) => bytes..addAll(chunk),
+    );
+
+    expect(response.statusCode, HttpStatus.partialContent);
+    expect(
+      response.headers.value(HttpHeaders.contentRangeHeader),
+      'bytes 1-9/10',
+    );
+    expect(response.contentLength, 9);
+    expect(queryRanges, ['1-4', '5-8', '9-9']);
+    expect(body, audioBytes.sublist(1));
+  });
 
   test('keeps a real mp4 extension for muxed Apple playback', () async {
     final localUrl = await proxy.register(

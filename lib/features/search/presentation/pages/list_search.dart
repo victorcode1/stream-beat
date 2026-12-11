@@ -9,6 +9,7 @@ import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/search/presentation/providers/list_quick_search_data.dart';
 import 'package:flow_music/features/search/presentation/widgets/search_results_desktop.dart';
+import 'package:flow_music/features/search/presentation/widgets/youtube_music_search_extras.dart';
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/artist_playback_controller.dart';
 import 'package:flow_music/features/song/presentation/widgets/artist_song_tile.dart';
@@ -154,7 +155,18 @@ class SuggestedListSearch extends ConsumerWidget {
         // perdia en cuanto se escribia. En escritorio reusa la misma vista a
         // dos columnas que los resultados completos.
         if (!playInPlace && useFlowDesktopShell(context)) {
-          return SearchResultsDesktop(items: results, onPlay: onItemTap);
+          final desktop = SearchResultsDesktop(
+            items: results,
+            onPlay: onItemTap,
+          );
+          final query = searchQuery?.trim() ?? '';
+          if (query.isEmpty) return desktop;
+          return FilteredSearchResults(
+            key: ValueKey(query),
+            query: query,
+            onSelect: () {},
+            all: desktop,
+          );
         }
 
         final inset = flowSongListInset(MediaQuery.sizeOf(context).width);

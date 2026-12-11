@@ -149,6 +149,15 @@ class YouTubeMusicLibraryParser {
     );
   }
 
+  /// Canciones en filas `musicShelfRenderer` (historial, canciones subidas).
+  YouTubeMusicPage<YouTubeSearchSuggestion> parseShelfTracks(Object? data) {
+    final roots = _findRoots(data, _artistRoots).toList();
+    return YouTubeMusicPage(
+      _trackParser.parseSuggestions(roots, limit: 1 << 20),
+      _findContinuation(roots),
+    );
+  }
+
   /// Entradas de una lista: `videoId` -> `playlistSetVideoId`, el id de la
   /// entrada que YouTube pide para quitarla.
   YouTubeMusicPage<MapEntry<String, String>> parsePlaylistEntries(

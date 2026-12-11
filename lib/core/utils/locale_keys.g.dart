@@ -83,6 +83,7 @@ abstract class LocaleKeys {
   static const developer_chat_message = 'developer_chat_message';
   static const contact_me = 'contact_me';
   static const view_github = 'view_github';
+  static const developer_links = 'developer_links';
   static const telegram = 'telegram';
   static const whatsapp = 'whatsapp';
   static const coming_soon = 'coming_soon';
@@ -352,6 +353,8 @@ abstract class LocaleKeys {
   static const lyrics_not_found = 'lyrics_not_found';
   static const lyrics_source = 'lyrics_source';
   static const lyrics_show_artwork = 'lyrics_show_artwork';
+  static const lyrics_translate = 'lyrics_translate';
+  static const lyrics_translate_off = 'lyrics_translate_off';
   static const offline_collection_download = 'offline_collection_download';
   static const offline_collection_downloading =
       'offline_collection_downloading';
@@ -361,4 +364,28 @@ abstract class LocaleKeys {
   static const offline_collection_failed = 'offline_collection_failed';
   static const offline_collection_cancelled = 'offline_collection_cancelled';
   static const offline_collection_already = 'offline_collection_already';
+  static const yt_load_error = 'yt_load_error';
+  static const yt_artist_top_songs = 'yt_artist_top_songs';
+  static const yt_artist_similar = 'yt_artist_similar';
+  static const yt_artist_about = 'yt_artist_about';
+  static const yt_artist_follow = 'yt_artist_follow';
+  static const yt_artist_following = 'yt_artist_following';
+  static const yt_artist_follow_failed = 'yt_artist_follow_failed';
+  static const yt_album_save = 'yt_album_save';
+  static const yt_album_saved = 'yt_album_saved';
+  static const yt_album_save_failed = 'yt_album_save_failed';
+  static const yt_explore_title = 'yt_explore_title';
+  static const yt_new_releases = 'yt_new_releases';
+  static const yt_moods_genres = 'yt_moods_genres';
+  static const yt_more_like_this = 'yt_more_like_this';
+  static const yt_more_like_this_empty = 'yt_more_like_this_empty';
+  static const yt_history_title = 'yt_history_title';
+  static const yt_uploads_title = 'yt_uploads_title';
+  static const yt_list_empty = 'yt_list_empty';
+  static const search_filter_all = 'search_filter_all';
+  static const search_filter_songs = 'search_filter_songs';
+  static const search_filter_videos = 'search_filter_videos';
+  static const search_filter_albums = 'search_filter_albums';
+  static const search_filter_artists = 'search_filter_artists';
+  static const search_filter_playlists = 'search_filter_playlists';
 }
