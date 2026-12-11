@@ -13,6 +13,7 @@ import 'package:flow_music/features/favorites/presentation/widgets/favorite_stat
 import 'package:flow_music/features/favorites/presentation/widgets/favorites_desktop_hero.dart';
 import 'package:flow_music/features/favorites/presentation/widgets/favorites_page_shell.dart';
 import 'package:flow_music/features/favorites/presentation/widgets/radio_playlists_tab.dart';
+import 'package:flow_music/features/offline/presentation/widgets/offline_collection_button.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_playlists_controller.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +31,14 @@ class FavoritesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final favorites = ref.watch(favoritesControllerProvider);
+    final favoriteIds = [
+      for (final song in favorites)
+        if (song.videoId.isNotEmpty) song.videoId,
+    ];
+    final offlineButton = OfflineCollectionButton(
+      collectionId: 'favorites',
+      videoIds: favoriteIds,
+    );
 
     return FavoritesPageShell(
       // El heroe del mockup solo cabe en escritorio; movil conserva su titulo.
@@ -43,8 +52,10 @@ class FavoritesPage extends ConsumerWidget {
                 favorites,
                 Random().nextInt(favorites.length),
               ),
+              offlineAction: offlineButton,
             )
           : null,
+      mobileTrailing: offlineButton,
       // Cada pestana lleva su total en una insignia.
       tabs: [
         _CountTab(

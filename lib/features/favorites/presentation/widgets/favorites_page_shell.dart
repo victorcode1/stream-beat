@@ -10,6 +10,7 @@ class FavoritesPageShell extends StatelessWidget {
     required this.tabs,
     required this.tabViews,
     this.hero,
+    this.mobileTrailing,
   });
 
   final List<Widget> tabs;
@@ -18,6 +19,7 @@ class FavoritesPageShell extends StatelessWidget {
   /// Cabecera de escritorio. Cuando llega, sustituye al titulo compacto de
   /// movil (el heroe ya nombra la pantalla, repetirlo sobraria).
   final Widget? hero;
+  final Widget? mobileTrailing;
 
   @override
   Widget build(BuildContext context) {
@@ -34,12 +36,19 @@ class FavoritesPageShell extends StatelessWidget {
           else
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Text(
-                LocaleKeys.favorites.tr(),
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.onSurface,
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      LocaleKeys.favorites.tr(),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (mobileTrailing case final trailing?) trailing,
+                ],
               ),
             ),
           TabBar(

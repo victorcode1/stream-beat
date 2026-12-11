@@ -5,6 +5,7 @@ import 'package:flow_music/features/settings/presentation/controllers/accent_col
 import 'package:flow_music/features/settings/presentation/controllers/audio_download_quality_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/auto_close_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/autoplay_enabled_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/karaoke_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/default_playback_mode_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/settings_page_controller.dart';
@@ -44,6 +45,7 @@ class SettingsDesktopContent extends ConsumerWidget {
     );
     final autoplayEnabled = ref.watch(autoplayEnabledControllerProvider);
     final particleSphere = ref.watch(particleSphereEnabledProvider);
+    final karaoke = ref.watch(karaokeEnabledProvider);
     final autoplayController = ref.read(
       autoplayEnabledControllerProvider.notifier,
     );
@@ -155,6 +157,18 @@ class SettingsDesktopContent extends ConsumerWidget {
                           value: particleSphere,
                           onChanged: ref
                               .read(particleSphereEnabledProvider.notifier)
+                              .setEnabled,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SettingsWebCard(
+                        icon: Icons.lyrics_rounded,
+                        title: LocaleKeys.karaoke.tr(),
+                        subtitle: LocaleKeys.karaoke_subtitle.tr(),
+                        trailing: Switch.adaptive(
+                          value: karaoke,
+                          onChanged: ref
+                              .read(karaokeEnabledProvider.notifier)
                               .setEnabled,
                         ),
                       ),

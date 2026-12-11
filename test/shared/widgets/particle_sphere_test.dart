@@ -55,4 +55,63 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('cambiar de pantalla anima la esfera sin ocultarla', (
+    tester,
+  ) async {
+    final routePath = ValueNotifier('/home');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<String>(
+          valueListenable: routePath,
+          builder: (context, path, _) =>
+              ParticleSphere(particleCount: 200, routePath: path),
+        ),
+      ),
+    );
+    final sphere = find.descendant(
+      of: find.byType(ParticleSphere),
+      matching: find.byType(CustomPaint),
+    );
+    expect(sphere, findsOneWidget);
+
+    for (final next in [
+      '/favorites',
+      '/library',
+      '/settings',
+      '/search',
+      '/playSong',
+    ]) {
+      routePath.value = next;
+      await _frames(tester, 25);
+      expect(sphere, findsOneWidget);
+      await _frames(tester, 40);
+      expect(tester.takeException(), isNull);
+      expect(sphere, findsOneWidget);
+    }
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('triggerParticleTransition anima sin ocultar (cancion/emisora)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: ParticleSphere(particleCount: 200)),
+    );
+    final sphere = find.descendant(
+      of: find.byType(ParticleSphere),
+      matching: find.byType(CustomPaint),
+    );
+    expect(sphere, findsOneWidget);
+
+    triggerParticleTransition();
+    await _frames(tester, 25);
+    expect(sphere, findsOneWidget);
+    await _frames(tester, 45);
+    expect(tester.takeException(), isNull);
+    expect(sphere, findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }

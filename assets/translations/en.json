@@ -331,5 +331,19 @@
   "removed_from_playlist": "Removed from playlist.",
   "yt_playlist_remove_track_error": "Couldn't remove the song on YouTube Music.",
   "particle_background": "Particle sphere",
-  "particle_background_subtitle": "Animated background. Turn it off to save battery."
+  "particle_background_subtitle": "Animated background. Turn it off to save battery.",
+  "karaoke": "Karaoke",
+  "karaoke_subtitle": "Shows the song lyrics in the player.",
+  "lyrics_loading": "Looking for the lyrics…",
+  "lyrics_not_found": "We couldn't find the lyrics for this song.",
+  "lyrics_source": "Source: {}",
+  "lyrics_show_artwork": "Show artwork",
+  "offline_collection_download": "Download to listen offline",
+  "offline_collection_downloading": "Downloading {} of {}. Tap to cancel.",
+  "offline_collection_ready": "Available offline",
+  "offline_collection_started": "Downloading {} songs to listen offline.",
+  "offline_collection_done": "Done: {} songs available offline.",
+  "offline_collection_failed": "{} songs couldn't be downloaded. Try again.",
+  "offline_collection_cancelled": "Download cancelled.",
+  "offline_collection_already": "All songs are already available offline."
 }

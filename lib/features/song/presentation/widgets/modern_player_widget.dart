@@ -3,6 +3,8 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
+import 'package:flow_music/features/lyrics/domain/lyrics.dart';
+import 'package:flow_music/features/lyrics/presentation/widgets/player_lyrics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -68,6 +70,10 @@ class ModernPlayerWidget extends StatefulWidget {
   /// Etiqueta de origen ("Reproduciendo desde…") para el escritorio.
   final String? sourceLabel;
 
+  /// Cancion cuya letra se muestra sobre la caratula (ajuste Karaoke). Null
+  /// la oculta.
+  final LyricsQuery? lyricsQuery;
+
   const ModernPlayerWidget({
     super.key,
     required this.audioPlayer,
@@ -108,6 +114,7 @@ class ModernPlayerWidget extends StatefulWidget {
     this.onToggleVideo,
     this.onToggleQueue,
     this.sourceLabel,
+    this.lyricsQuery,
   });
 
   @override
@@ -116,6 +123,10 @@ class ModernPlayerWidget extends StatefulWidget {
 
 class _ModernPlayerWidgetState extends State<ModernPlayerWidget> {
   late final ModernPlayerViewController _controller;
+
+  /// La letra cubre la caratula. Se mantiene al cambiar de cancion, para
+  /// seguir cantando la siguiente.
+  bool _lyricsExpanded = false;
 
   /// Sentido del ultimo salto en la cola, para que la animacion de relevo se
   /// mueva igual que el gesto: "siguiente" entra por la derecha y "anterior"
@@ -257,35 +268,65 @@ class _ModernPlayerWidgetState extends State<ModernPlayerWidget> {
             !showColdLoader &&
             !(widget.videoController?.value.isInitialized ?? false);
         if (showsHero) {
+          final lyricsQuery = widget.lyricsQuery;
           return Column(
             key: const ValueKey('modern-player-hero'),
             children: [
               Expanded(
                 child: LayoutBuilder(
-                  builder: (context, constraints) => Align(
-                    alignment: Alignment.topCenter,
-                    child: SizedBox(
-                      width: constraints.maxWidth,
-                      // La caratula arranca en el borde superior, por detras
-                      // de la barra: se suma ese alto para no recortarla.
-                      height: constraints.maxHeight.clamp(
-                        0.0,
-                        constraints.maxWidth * 1.05 + topInset,
-                      ),
-                      child: ModernPlayerHero(
-                        thumbnailUrl: widget.thumbnailUrl,
-                        trackKey: trackKey,
-                        forward: _forward,
-                        isBusy: isBusy,
-                        topInset: topInset,
-                        placeholder: ModernPlayerArtwork(
-                          theme: theme,
-                          borderRadius: 0,
-                          elevated: false,
+                  builder: (context, constraints) {
+                    // La caratula arranca en el borde superior, por detras
+                    // de la barra: se suma ese alto para no recortarla.
+                    final heroHeight = constraints.maxHeight.clamp(
+                      0.0,
+                      constraints.maxWidth * 1.05 + topInset,
+                    );
+                    return Stack(
+                      children: [
+                        Align(
+                          alignment: Alignment.topCenter,
+                          child: SizedBox(
+                            width: constraints.maxWidth,
+                            height: heroHeight,
+                            child: ModernPlayerHero(
+                              thumbnailUrl: widget.thumbnailUrl,
+                              trackKey: trackKey,
+                              forward: _forward,
+                              isBusy: isBusy,
+                              topInset: topInset,
+                              placeholder: ModernPlayerArtwork(
+                                theme: theme,
+                                borderRadius: 0,
+                                elevated: false,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
+                        if (lyricsQuery != null)
+                          // Plegada, la letra va al pie de la caratula;
+                          // desplegada, ocupa todo el espacio de arriba.
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: 0,
+                            height: _lyricsExpanded
+                                ? constraints.maxHeight
+                                : heroHeight,
+                            child: PlayerLyricsOverlay(
+                              query: lyricsQuery,
+                              position: playerState.position,
+                              duration: playerState.effectiveDuration,
+                              expanded: _lyricsExpanded,
+                              topInset: topInset,
+                              onSeek: _controller.seekTo,
+                              onToggle: () => setState(
+                                () => _lyricsExpanded = !_lyricsExpanded,
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
               controls,

@@ -1029,10 +1029,41 @@ class SongController extends ChangeNotifier {
     await saveAudioForOffline(id: videoId);
   }
 
+  /// Guarda en el dispositivo la copia sin conexion de [videoId], sin tocar
+  /// el estado de la cancion que suena (la usan las descargas por lista).
+  ///
+  /// Si ya existia, la devuelve sin volver a bajarla.
+  Future<DownloadedAudio> downloadOfflineCopy(
+    String videoId, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final existing = await getOfflineAudio(videoId);
+    if (existing != null) return existing;
+    final source = await _openAudioDownload(videoId);
+    try {
+      final offlineAudio = await saveOfflineAudioStream(
+        videoId: videoId,
+        title: source.title,
+        author: source.author,
+        thumbnailUrl: source.thumbnailUrl,
+        extension: source.extension,
+        totalBytes: source.totalBytes,
+        chunks: source.chunks,
+        hasVideoTrack: source.hasVideoTrack,
+        onProgress: onProgress ?? (_) {},
+      );
+      if (_currentVideoId == videoId) {
+        _offlineAudio = offlineAudio;
+        notifyListeners();
+      }
+      return offlineAudio;
+    } finally {
+      source.dispose();
+    }
+  }
+
   Future<String?> saveAudioForOffline({required String id}) async {
     if (_isSavingOffline) return null;
-
-    _AudioDownloadSource? source;
 
     try {
       final extracted = extractVideoId(id);
@@ -1050,16 +1081,8 @@ class SongController extends ChangeNotifier {
       _offlineProgress = 0;
       notifyListeners();
 
-      source = await _openAudioDownload(videoId);
-      final offlineAudio = await saveOfflineAudioStream(
-        videoId: videoId,
-        title: source.title,
-        author: source.author,
-        thumbnailUrl: source.thumbnailUrl,
-        extension: source.extension,
-        totalBytes: source.totalBytes,
-        chunks: source.chunks,
-        hasVideoTrack: source.hasVideoTrack,
+      final offlineAudio = await downloadOfflineCopy(
+        videoId,
         onProgress: (progress) {
           _offlineProgress = progress;
           notifyListeners();
@@ -1089,7 +1112,6 @@ class SongController extends ChangeNotifier {
           );
       return null;
     } finally {
-      source?.dispose();
       _isSavingOffline = false;
       notifyListeners();
     }

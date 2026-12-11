@@ -7,6 +7,7 @@ import 'package:flow_music/features/radio/presentation/pages/radio_map_explorer_
 import 'package:flow_music/features/search/presentation/pages/list_search.dart';
 import 'package:flow_music/features/settings/presentation/pages/settings_page.dart';
 import 'package:flow_music/features/song/presentation/pages/song.dart';
+import 'package:flow_music/shared/widgets/particle_sphere.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -21,6 +22,7 @@ class Route extends _$Route {
 
     return GoRouter(
       navigatorKey: navigatorKey,
+      observers: [ParticleRouteObserver()],
       initialLocation: '/home',
       routes: [
         GoRoute(

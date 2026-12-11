@@ -346,4 +346,19 @@ abstract class LocaleKeys {
   static const yt_playlist_delete_body = 'yt_playlist_delete_body';
   static const yt_playlist_deleted = 'yt_playlist_deleted';
   static const yt_playlist_delete_error = 'yt_playlist_delete_error';
+  static const karaoke = 'karaoke';
+  static const karaoke_subtitle = 'karaoke_subtitle';
+  static const lyrics_loading = 'lyrics_loading';
+  static const lyrics_not_found = 'lyrics_not_found';
+  static const lyrics_source = 'lyrics_source';
+  static const lyrics_show_artwork = 'lyrics_show_artwork';
+  static const offline_collection_download = 'offline_collection_download';
+  static const offline_collection_downloading =
+      'offline_collection_downloading';
+  static const offline_collection_ready = 'offline_collection_ready';
+  static const offline_collection_started = 'offline_collection_started';
+  static const offline_collection_done = 'offline_collection_done';
+  static const offline_collection_failed = 'offline_collection_failed';
+  static const offline_collection_cancelled = 'offline_collection_cancelled';
+  static const offline_collection_already = 'offline_collection_already';
 }

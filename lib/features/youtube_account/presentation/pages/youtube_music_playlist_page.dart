@@ -5,6 +5,7 @@ import 'package:flow_music/core/audio/now_playing_provider.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/library/presentation/widgets/library_empty_card.dart';
+import 'package:flow_music/features/offline/presentation/widgets/offline_collection_button.dart';
 import 'package:flow_music/features/song/presentation/controllers/artist_playback_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
 import 'package:flow_music/features/song/presentation/utils/open_song_view.dart';
@@ -57,6 +58,10 @@ class YouTubeMusicPlaylistPage extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
     // Solo las listas propias guardadas se editan (no Me gusta ni mixes).
     final editable = saved != null && canDeleteYouTubePlaylist(playlist.id);
+    final songIds = [
+      for (final song in tracks.value ?? const <YouTubeSearchSuggestion>[])
+        if (song.videoId.isNotEmpty) song.videoId,
+    ];
 
     return Scaffold(
       appBar: AppBar(
@@ -66,6 +71,11 @@ class YouTubeMusicPlaylistPage extends ConsumerWidget {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          if (songIds.isNotEmpty)
+            OfflineCollectionButton(
+              collectionId: 'yt:${playlist.id}',
+              videoIds: songIds,
+            ),
           if (editable)
             IconButton(
               tooltip: LocaleKeys.rename_playlist.tr(),

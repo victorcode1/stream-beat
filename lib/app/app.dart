@@ -103,6 +103,7 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
                           key: const ValueKey('particle-sphere'),
                           pointer: _spherePointer,
                           visible: showSphere,
+                          routePath: route.uri.path,
                           // Menos puntos en el telefono: menos trabajo.
                           particleCount: compact ? 2000 : 4500,
                           opacity: dark ? 0.5 : 0.7,

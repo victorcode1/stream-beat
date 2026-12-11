@@ -5,6 +5,7 @@ import 'package:flow_music/features/library/presentation/controllers/library_pag
 import 'package:flow_music/features/library/presentation/pages/downloaded_audio_player_page.dart';
 import 'package:flow_music/features/library/presentation/widgets/library_downloaded_audio_tile.dart';
 import 'package:flow_music/features/library/presentation/widgets/library_empty_card.dart';
+import 'package:flow_music/features/offline/presentation/widgets/offline_collection_button.dart';
 import 'package:flow_music/features/playlists/presentation/controllers/playlists_controller.dart';
 import 'package:flow_music/features/playlists/presentation/widgets/playlist_actions.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
@@ -33,6 +34,11 @@ class LibraryPlaylistDetailPage extends ConsumerWidget {
       return const Scaffold(body: SizedBox());
     }
 
+    final remoteIds = [
+      for (final item in playlist.items)
+        if (item.filePath.isEmpty && item.videoId.isNotEmpty) item.videoId,
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -41,6 +47,11 @@ class LibraryPlaylistDetailPage extends ConsumerWidget {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
+          if (remoteIds.isNotEmpty)
+            OfflineCollectionButton(
+              collectionId: 'playlist:${playlist.id}',
+              videoIds: remoteIds,
+            ),
           IconButton(
             tooltip: LocaleKeys.rename_playlist.tr(),
             onPressed: () async {

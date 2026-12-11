@@ -11,8 +11,68 @@ import 'package:flutter/scheduler.dart';
 /// esfera vuela hasta ahi y se convierte en el planeta; al salir, vuelve.
 final particlePlanetTarget = ValueNotifier<Rect?>(null);
 
+/// Avisa a la esfera cuando cambia la pantalla (incluidas rutas de Navigator
+/// como canciones o emisoras) para disparar una animacion aleatoria.
+final particleTransitionSignal = ValueNotifier<int>(0);
+
+/// Dispara una animacion de transicion en la esfera de particulas.
+void triggerParticleTransition() {
+  particleTransitionSignal.value++;
+}
+
+/// Observa cambios de pantalla (incluidos push/pop de canciones y emisoras)
+/// para disparar una animacion aleatoria en la esfera de particulas.
+class ParticleRouteObserver extends NavigatorObserver {
+  static bool _isMapRoute(Route<dynamic>? route) {
+    final name = route?.settings.name;
+    return name == '/radio-map' || name == '/radio';
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute && !_isMapRoute(route)) {
+      triggerParticleTransition();
+    }
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute &&
+        !_isMapRoute(route) &&
+        !_isMapRoute(previousRoute)) {
+      triggerParticleTransition();
+    }
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute is PageRoute && !_isMapRoute(newRoute)) {
+      triggerParticleTransition();
+    }
+  }
+}
+
 /// Duracion de la transformacion esfera <-> planeta.
 const particleMorphDuration = Duration(milliseconds: 1100);
+
+/// Duracion de la animacion de transicion al cambiar entre pantallas.
+const particleTransitionDuration = Duration(milliseconds: 900);
+
+/// Estilos de animacion de la esfera al cambiar de pantalla (sin ocultarla).
+enum ParticleTransitionStyle {
+  pulse,
+  twist,
+  galaxy,
+  scatter,
+  ripple,
+  orbit,
+  implode,
+  vortex,
+  breathe,
+  waveX,
+  helix,
+  shimmer,
+}
 
 /// Envuelve el planeta: avisa a la esfera de su posicion y lo hace aparecer
 /// cuando llegan las particulas (tras [delay]).
@@ -109,6 +169,7 @@ class ParticleSphere extends StatefulWidget {
     super.key,
     this.pointer,
     this.visible = true,
+    this.routePath,
     this.particleCount = 3200,
     this.opacity = 0.55,
     this.paused = false,
@@ -121,6 +182,9 @@ class ParticleSphere extends StatefulWidget {
 
   /// Oculta la esfera sin desmontarla: conserva su giro y no gasta nada.
   final bool visible;
+
+  /// Ruta activa; al cambiar dispara una animacion distinta en la esfera.
+  final String? routePath;
 
   /// Puntos de la nube.
   final int particleCount;
@@ -158,7 +222,13 @@ class _ParticleSphereState extends State<ParticleSphere> {
   double _morph = 0;
   double _morphGoal = 0;
 
+  /// Avance de la animacion de cambio de pantalla (0..1, 0 = reposo).
+  double _transition = 0;
+  final _transitionRandom = Random();
+  int _lastSignalMs = -1000;
+
   bool get _morphing => _morph != _morphGoal;
+  bool get _transitioning => _transition > 0;
 
   /// Ya es el planeta: no hay nada que pintar ni que animar.
   bool get _hidden => _morph == 1 && _morphGoal == 1;
@@ -175,8 +245,13 @@ class _ParticleSphereState extends State<ParticleSphere> {
     );
     widget.pointer?.addListener(_onPointer);
     particlePlanetTarget.addListener(_onPlanet);
+    particleTransitionSignal.addListener(_onTransitionSignal);
     _onPlanet();
     _syncTimer();
+  }
+
+  void _onTransitionSignal() {
+    _triggerRouteTransition(widget.routePath);
   }
 
   void _onPlanet() {
@@ -219,6 +294,43 @@ class _ParticleSphereState extends State<ParticleSphere> {
     }
   }
 
+  /// Avanza la animacion de transicion entre pantallas hasta volver al reposo.
+  void _stepTransition() {
+    if (!_transitioning || _timerFps == 0) return;
+    final step = 1000 / _timerFps / particleTransitionDuration.inMilliseconds;
+    _transition += step;
+    if (_transition >= 1) {
+      _transition = 0;
+    }
+    _cloud.transition = _transition;
+  }
+
+  void _triggerRouteTransition(String? routePath) {
+    if (!widget.visible || widget.paused) return;
+    // El mapa ya tiene su propia transformacion en planeta (y su regreso).
+    if (routePath == '/radio-map' ||
+        routePath == '/radio' ||
+        _morph > 0 ||
+        _morphGoal > 0 ||
+        particlePlanetTarget.value != null) {
+      return;
+    }
+    // Evita disparar dos veces en el mismo cambio (p. ej. NavigatorObserver + routePath).
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (nowMs - _lastSignalMs < 120) return;
+    _lastSignalMs = nowMs;
+
+    final styles = ParticleTransitionStyle.values;
+    var nextStyle = styles[_transitionRandom.nextInt(styles.length)];
+    if (nextStyle == _cloud.transitionStyle && styles.length > 1) {
+      nextStyle = styles[(nextStyle.index + 1) % styles.length];
+    }
+    _cloud.transitionStyle = nextStyle;
+    _transition = 0.001;
+    _cloud.transition = _transition;
+    _syncTimer();
+  }
+
   @override
   void didUpdateWidget(covariant ParticleSphere oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -228,6 +340,9 @@ class _ParticleSphereState extends State<ParticleSphere> {
     if (oldWidget.pointer != widget.pointer) {
       oldWidget.pointer?.removeListener(_onPointer);
       widget.pointer?.addListener(_onPointer);
+    }
+    if (oldWidget.routePath != widget.routePath) {
+      _triggerRouteTransition(widget.routePath);
     }
     _syncTimer();
   }
@@ -242,7 +357,7 @@ class _ParticleSphereState extends State<ParticleSphere> {
   bool get _running =>
       _foreground && widget.visible && !widget.paused && !_hidden;
 
-  bool get _fast => _cloud.active || _morphing;
+  bool get _fast => _cloud.active || _morphing || _transitioning;
 
   /// Corre solo en primer plano y sin pausa; al parar conserva el angulo.
   void _syncTimer() {
@@ -258,6 +373,7 @@ class _ParticleSphereState extends State<ParticleSphere> {
     _timerFps = fps;
     _timer = Timer.periodic(Duration(microseconds: 1000000 ~/ fps), (_) {
       _stepMorph();
+      _stepTransition();
       _turn.value = (_clock.elapsedMilliseconds % _turnMs) / _turnMs;
       if (_timer == null) return;
       // Al calmarse los remolinos vuelve al ritmo de reposo (y viceversa).
@@ -276,6 +392,7 @@ class _ParticleSphereState extends State<ParticleSphere> {
   void dispose() {
     widget.pointer?.removeListener(_onPointer);
     particlePlanetTarget.removeListener(_onPlanet);
+    particleTransitionSignal.removeListener(_onTransitionSignal);
     _stopTimer();
     _lifecycle.dispose();
     _turn.dispose();
@@ -341,6 +458,10 @@ class _SphereCloud {
   /// Transformacion en planeta (ya suavizada) y donde esta el planeta.
   double morph = 0;
   Rect? planet;
+
+  /// Transicion entre pantallas (0..1, sin ocultar la esfera).
+  double transition = 0;
+  ParticleTransitionStyle transitionStyle = ParticleTransitionStyle.pulse;
 
   /// Escala de los remolinos; la fija el pintor segun el tamano.
   double vortexScale = 1;
@@ -463,6 +584,10 @@ class _SpherePainter extends CustomPainter {
     if (size.isEmpty) return;
     final m = cloud.morph;
     final planet = cloud.planet;
+    final tr = m == 0 ? cloud.transition : 0.0;
+    final trBell = tr > 0 ? sin(tr * pi) : 0.0;
+    final trStyle = cloud.transitionStyle;
+
     var radius = min(size.width, size.height) * 0.42;
     var center = Offset(size.width / 2, size.height * 0.42);
     if (m > 0 && planet != null) {
@@ -470,6 +595,32 @@ class _SpherePainter extends CustomPainter {
       radius = lerpDouble(radius, planet.shortestSide / 2, m)!;
       radius *= 1 + sin(m * pi) * 0.35;
       center = Offset.lerp(center, planet.center, m)!;
+    } else if (tr > 0) {
+      switch (trStyle) {
+        case ParticleTransitionStyle.pulse:
+          radius *= 1 + trBell * 0.30;
+        case ParticleTransitionStyle.galaxy:
+          radius *= 1 + trBell * 0.14;
+        case ParticleTransitionStyle.orbit:
+          center += Offset(
+            sin(tr * pi * 2) * radius * 0.22,
+            -trBell * radius * 0.14,
+          );
+          radius *= 1 - trBell * 0.12;
+        case ParticleTransitionStyle.implode:
+          radius *= 1 - trBell * 0.36;
+        case ParticleTransitionStyle.vortex:
+          radius *= 1 + trBell * 0.16;
+        case ParticleTransitionStyle.breathe:
+          radius *= 1 + sin(tr * pi * 2).abs() * 0.24;
+        case ParticleTransitionStyle.twist:
+        case ParticleTransitionStyle.scatter:
+        case ParticleTransitionStyle.ripple:
+        case ParticleTransitionStyle.waveX:
+        case ParticleTransitionStyle.helix:
+        case ParticleTransitionStyle.shimmer:
+          break;
+      }
     }
     // Se desvanece al final, cuando el planeta ya aparece.
     final fade = 1 - ((m - 0.6) / 0.4).clamp(0.0, 1.0);
@@ -487,11 +638,38 @@ class _SpherePainter extends CustomPainter {
     final reach2 = reach * reach;
 
     // Un giro extra durante la transformacion: el remolino «divertido».
-    final angle = turn.value * pi * 2 + m * m * pi * 3;
+    var angle = turn.value * pi * 2 + m * m * pi * 3;
+    var tiltX = 0.32 + sin(angle * 2) * 0.05;
+    if (tr > 0) {
+      switch (trStyle) {
+        case ParticleTransitionStyle.twist:
+          angle += Curves.easeInOut.transform(tr) * pi * 1.4;
+        case ParticleTransitionStyle.galaxy:
+          angle += Curves.easeInOut.transform(tr) * pi * 2;
+          tiltX += trBell * 0.55;
+        case ParticleTransitionStyle.orbit:
+          tiltX += sin(tr * pi * 2) * 0.45;
+        case ParticleTransitionStyle.vortex:
+          angle += Curves.easeInOutCubic.transform(tr) * pi * 2.4;
+          tiltX -= trBell * 0.25;
+        case ParticleTransitionStyle.implode:
+          angle += Curves.easeInOut.transform(tr) * pi * 1.1;
+        case ParticleTransitionStyle.shimmer:
+          tiltX += sin(tr * pi * 4) * 0.2;
+          angle += trBell * 0.6;
+        case ParticleTransitionStyle.pulse:
+        case ParticleTransitionStyle.breathe:
+          angle += trBell * 0.5;
+        case ParticleTransitionStyle.scatter:
+        case ParticleTransitionStyle.ripple:
+        case ParticleTransitionStyle.waveX:
+        case ParticleTransitionStyle.helix:
+          angle += trBell * 0.35;
+      }
+    }
     final cosY = cos(angle);
     final sinY = sin(angle);
     // Inclinacion fija y un leve vaiven para que se note el volumen.
-    final tiltX = 0.32 + sin(angle * 2) * 0.05;
     final cosX = cos(tiltX);
     final sinX = sin(tiltX);
 
@@ -530,6 +708,48 @@ class _SpherePainter extends CustomPainter {
           x *= k;
           y *= k;
           z *= k;
+        }
+      } else if (tr > 0) {
+        switch (trStyle) {
+          case ParticleTransitionStyle.twist:
+            final twist = y * trBell * 2.4;
+            final ct = cos(twist);
+            final st = sin(twist);
+            final nx = x * ct - z * st;
+            final nz = x * st + z * ct;
+            x = nx;
+            z = nz;
+          case ParticleTransitionStyle.galaxy:
+            y *= 1 - trBell * 0.68;
+          case ParticleTransitionStyle.scatter:
+            x += noise[i * 3] * trBell * 0.60;
+            y += noise[i * 3 + 1] * trBell * 0.60;
+            z += sin(noise[i * 3 + 2]) * trBell * 0.60;
+          case ParticleTransitionStyle.ripple:
+            final wave = 1 + sin(y * 5 - tr * pi * 4) * trBell * 0.24;
+            x *= wave;
+            z *= wave;
+          case ParticleTransitionStyle.waveX:
+            final wave = 1 + sin(x * 5 + tr * pi * 4) * trBell * 0.24;
+            y *= wave;
+            z *= wave;
+          case ParticleTransitionStyle.helix:
+            final theta = atan2(z, x);
+            y += sin(theta * 2 + tr * pi * 4) * trBell * 0.28;
+          case ParticleTransitionStyle.shimmer:
+            final shimmer = sin(tr * pi * 6 + noise[i * 3 + 2]) * trBell * 0.22;
+            x += noise[i * 3] * shimmer;
+            y += noise[i * 3 + 1] * shimmer;
+          case ParticleTransitionStyle.vortex:
+            final eq = 1 + (1 - y.abs()) * trBell * 0.32;
+            x *= eq;
+            z *= eq;
+            y *= 1 - trBell * 0.22;
+          case ParticleTransitionStyle.pulse:
+          case ParticleTransitionStyle.orbit:
+          case ParticleTransitionStyle.implode:
+          case ParticleTransitionStyle.breathe:
+            break;
         }
       }
       // Giro en Y y luego inclinacion en X.

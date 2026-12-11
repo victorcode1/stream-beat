@@ -331,5 +331,19 @@
   "removed_from_playlist": "Quitada de la lista.",
   "yt_playlist_remove_track_error": "No se pudo quitar la canción en YouTube Music.",
   "particle_background": "Esfera de partículas",
-  "particle_background_subtitle": "Fondo animado. Apágalo para ahorrar batería."
+  "particle_background_subtitle": "Fondo animado. Apágalo para ahorrar batería.",
+  "karaoke": "Karaoke",
+  "karaoke_subtitle": "Muestra la letra de la canción en el reproductor.",
+  "lyrics_loading": "Buscando la letra…",
+  "lyrics_not_found": "No encontramos la letra de esta canción.",
+  "lyrics_source": "Fuente: {}",
+  "lyrics_show_artwork": "Ver carátula",
+  "offline_collection_download": "Descargar para escuchar sin conexión",
+  "offline_collection_downloading": "Descargando {} de {}. Toca para cancelar.",
+  "offline_collection_ready": "Disponible sin conexión",
+  "offline_collection_started": "Descargando {} canciones para escuchar sin conexión.",
+  "offline_collection_done": "Listo: {} canciones disponibles sin conexión.",
+  "offline_collection_failed": "{} canciones no se pudieron descargar. Vuelve a intentarlo.",
+  "offline_collection_cancelled": "Descarga cancelada.",
+  "offline_collection_already": "Todas las canciones ya están disponibles sin conexión."
 }

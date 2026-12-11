@@ -8,6 +8,9 @@ import 'package:flow_music/features/autoplay/presentation/widgets/now_playing_qu
 import 'package:flow_music/features/favorites/presentation/controllers/favorites_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_app_bar_action_controller.dart';
 import 'package:flow_music/features/home/presentation/providers/desktop_queue_rail.dart';
+import 'package:flow_music/features/lyrics/domain/lyrics.dart';
+import 'package:flow_music/features/lyrics/presentation/widgets/player_lyrics.dart';
+import 'package:flow_music/features/settings/presentation/controllers/karaoke_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/default_playback_mode_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/repeat_mode_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
@@ -138,6 +141,11 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
 
     final theme = Theme.of(context);
     final isDesktop = useFlowDesktopShell(context);
+    final lyricsQuery = _lyricsQueryFor(
+      enabled: ref.watch(karaokeEnabledProvider),
+      controller: controller,
+      videoId: currentVideoId,
+    );
     final page = Scaffold(
       backgroundColor: Colors.transparent,
       // Igual al mockup: el reproductor inmersivo no lleva toggle Audio/Video
@@ -210,8 +218,11 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
               sourceLabel: isDesktop ? LocaleKeys.playing.tr() : null,
               // El boton de cola de la barra superior pliega el riel.
               sideRail: isDesktop && ref.watch(desktopQueueRailVisibleProvider)
-                  ? const _PlayerQueueRail()
+                  ? _PlayerQueueRail(lyricsQuery: lyricsQuery)
                   : null,
+              // En movil la letra va sobre la caratula; en escritorio, en
+              // una pestaña del riel derecho.
+              lyricsQuery: isDesktop ? null : lyricsQuery,
               // En escritorio los chips del pie no se dibujan, asi que el
               // cambio a video y la cola viven en los controles del
               // reproductor (mockup "Escritorio · Reproduciendo").
@@ -269,6 +280,21 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
 
   @override
   bool get wantKeepAlive => true;
+
+  /// Cancion cuya letra se muestra, o null con Karaoke apagado o sin datos.
+  static LyricsQuery? _lyricsQueryFor({
+    required bool enabled,
+    required SongController controller,
+    required String videoId,
+  }) {
+    final title = controller.displayTitle ?? '';
+    if (!enabled || videoId.isEmpty || title.isEmpty) return null;
+    return LyricsQuery.fromYouTube(
+      videoId: videoId,
+      title: title,
+      author: controller.displayAuthor ?? '',
+    );
+  }
 
   Future<void> _toggleFavorite({
     required BuildContext context,
@@ -412,15 +438,26 @@ class _PlayerActionChip extends StatelessWidget {
   }
 }
 
-/// Riel derecho del reproductor en escritorio con la cola de reproducción.
-class _PlayerQueueRail extends ConsumerWidget {
-  const _PlayerQueueRail();
+/// Riel derecho del reproductor en escritorio con la cola de reproducción y,
+/// con Karaoke encendido, una pestaña con la letra.
+class _PlayerQueueRail extends ConsumerStatefulWidget {
+  const _PlayerQueueRail({this.lyricsQuery});
+
+  final LyricsQuery? lyricsQuery;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+  ConsumerState<_PlayerQueueRail> createState() => _PlayerQueueRailState();
+}
+
+class _PlayerQueueRailState extends ConsumerState<_PlayerQueueRail> {
+  bool _showLyrics = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final controller = ref.watch(songController);
+    final lyricsQuery = widget.lyricsQuery;
+    final showLyrics = _showLyrics && lyricsQuery != null;
 
     // Respaldo para la fila "sonando" cuando la canción se abrió sin cola
     // (favoritos, enlace directo…) y el autoplay todavía no la sembró.
@@ -450,38 +487,81 @@ class _PlayerQueueRail extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(color: colors.primary, width: 2),
-                      ),
-                    ),
-                    child: Text(
-                      LocaleKeys.up_next.tr(),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: colors.primary,
-                      ),
-                    ),
+                  _RailTab(
+                    label: LocaleKeys.up_next.tr(),
+                    selected: !showLyrics,
+                    onTap: () => setState(() => _showLyrics = false),
                   ),
+                  if (lyricsQuery != null) ...[
+                    const SizedBox(width: 20),
+                    _RailTab(
+                      label: LocaleKeys.lyrics.tr(),
+                      selected: showLyrics,
+                      onTap: () => setState(() => _showLyrics = true),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
           Expanded(
-            child: NowPlayingQueueView(
-              padding: const EdgeInsets.fromLTRB(8, 12, 8, 18),
-              reorderable: false,
-              currentFallback: currentFallback,
-              onPlay: (track) => SongWidget.pageController.playFromQueue(
-                controller: ref.read(songController),
-                track: track,
-              ),
-            ),
+            child: showLyrics
+                ? PlayerLyricsLive(
+                    player: controller.audioPlayer,
+                    query: lyricsQuery,
+                  )
+                : NowPlayingQueueView(
+                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 18),
+                    reorderable: false,
+                    currentFallback: currentFallback,
+                    onPlay: (track) => SongWidget.pageController.playFromQueue(
+                      controller: ref.read(songController),
+                      track: track,
+                    ),
+                  ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Pestaña del riel: subrayada con el acento cuando esta elegida.
+class _RailTab extends StatelessWidget {
+  const _RailTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? colors.primary : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Text(
+          label,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: selected ? colors.primary : colors.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }

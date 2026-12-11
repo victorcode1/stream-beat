@@ -15,12 +15,14 @@ class FavoritesDesktopHero extends StatelessWidget {
     required this.songCount,
     required this.onPlayAll,
     required this.onShuffle,
+    this.offlineAction,
   });
 
   /// Numero de canciones favoritas; `0` deja las acciones apagadas.
   final int songCount;
   final VoidCallback onPlayAll;
   final VoidCallback onShuffle;
+  final Widget? offlineAction;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +156,10 @@ class FavoritesDesktopHero extends StatelessWidget {
                 icon: const Icon(Icons.shuffle_rounded),
                 onPressed: hasSongs ? onShuffle : null,
               ),
+              if (offlineAction case final action?) ...[
+                const SizedBox(width: 12),
+                action,
+              ],
             ],
           ),
         ),
