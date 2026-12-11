@@ -35,11 +35,11 @@ vercel deploy --prod
 
 - `/`: presentación, capturas reales, funciones, preguntas y descarga.
 - `/funcionalidades`: funciones de la edición de radio.
-- `/descargar`: Google Play y requisitos de uso.
+- `/descargar`: App Store, Google Play y requisitos de uso.
 - `/contacto`: soporte, titulares de emisoras y privacidad.
 - SEO: canonical, Open Graph, Twitter, JSON-LD, sitemap y robots.
 - `src/lib/site.ts` centraliza enlaces y origen. `src/content/features.ts` contiene funciones y preguntas.
 - `public/screenshots` contiene las capturas de `store_assets/screenshots/android`. Los datos legales siguen publicados en sus direcciones existentes de GitHub Pages.
 - No conecta Supabase, no ejecuta Flutter, no crea cuentas y no reproduce audio en el navegador. La web presenta la edición de radio; la rama musical `main` tiene otro alcance.
-- Las afirmaciones de privacidad se basan en el README y política vigentes del checkout `store`: biblioteca local, sin sincronización y aportes opcionales para quitar anuncios. No se fijan precios ni se anuncia disponibilidad en iOS.
+- Las afirmaciones de privacidad se basan en el README y política vigentes del checkout `store`: biblioteca local, sin sincronización y aportes opcionales para quitar anuncios. No se fijan precios de compras. La edición de iPhone enlaza su ficha pública de App Store, verificada el 18 de noviembre de 2026.
 - `public/app-ads.txt` contiene el publisher aprobado. No se modifican las URLs de las políticas ni los servicios que usa la app.

@@ -3,6 +3,7 @@ import 'package:flow_music/core/consts/enums.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/home/presentation/providers/text_search.dart';
+import 'package:flow_music/shared/voice_search/voice_search_button.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -123,6 +124,17 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                           ),
                         ),
                       ),
+                    ),
+                    VoiceSearchButton(
+                      onResult: (text) {
+                        searchController.value = TextEditingValue(
+                          text: text,
+                          selection: TextSelection.collapsed(
+                            offset: text.length,
+                          ),
+                        );
+                        widget.query(text);
+                      },
                     ),
                   ],
                 ),

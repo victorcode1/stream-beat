@@ -1547,167 +1547,168 @@ class _StationsSheetState extends State<_StationsSheet> {
           shadowColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: colors.outlineVariant)),
-            ),
-            child: CustomScrollView(
-              controller: scrollController,
-              slivers: [
-                SliverToBoxAdapter(
+          clipBehavior: Clip.antiAlias,
+          child: CustomScrollView(
+            controller: scrollController,
+            slivers: [
+              PinnedHeaderSliver(
+                child: ColoredBox(
+                  color: colors.surface,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 42,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: colors.outlineVariant,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                          ),
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                    child: Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: colors.outlineVariant,
+                          borderRadius: BorderRadius.circular(999),
                         ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                widget.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            if (filteredStations.isNotEmpty)
-                              Text(
-                                '${filteredStations.length}',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (widget.activeStation != null) ...[
-                          const SizedBox(height: 14),
-                          _NowPlayingStationCard(
-                            station: widget.activeStation!,
-                            isPlaying:
-                                widget.playerState == PlayerState.playing,
-                            isLoading:
-                                widget.isLoadingPlayback &&
-                                widget.activeStation!.stationUuid ==
-                                    widget.playingStationUuid,
-                            onTap: () =>
-                                widget.onStationTap(widget.activeStation!),
-                          ),
-                        ],
-                        const SizedBox(height: 14),
-                        _QuickFiltersBar(
-                          selectedFilter: _quickFilter,
-                          onSelected: (filter) {
-                            setState(() {
-                              _quickFilter = _quickFilter == filter
-                                  ? null
-                                  : filter;
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        _RegionFiltersBar(
-                          selectedFilter: _regionFilter,
-                          onSelected: (filter) {
-                            setState(() {
-                              _regionFilter = _regionFilter == filter
-                                  ? null
-                                  : filter;
-                            });
-                          },
-                        ),
-                        if (widget.visibleCountries.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          _VisibleCountriesBar(
-                            countries: widget.visibleCountries,
-                            selectedCountry: widget.selectedCountry,
-                            onSelected: widget.onCountrySelected,
-                          ),
-                        ],
-                        if (!widget.isLoading &&
-                            widget.errorMessage == null &&
-                            widget.stations.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          _DiscoverySections(
-                            stations: widget.stations,
-                            favoriteStations: widget.favoriteStations,
-                            onStationTap: widget.onStationTap,
-                          ),
-                        ],
-                        if (widget.isLoading) ...[
-                          const SizedBox(height: 12),
-                          _StatusChip(label: LocaleKeys.radio_map_loading.tr()),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
-                if (widget.errorMessage != null)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _MapMessage(
-                      icon: Icons.wifi_off_rounded,
-                      message: widget.errorMessage!,
-                      actionLabel: LocaleKeys.radio_map_retry.tr(),
-                      onAction: widget.onRetry,
-                    ),
-                  )
-                else if (!widget.isLoading && filteredStations.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _MapMessage(
-                      icon: Icons.radio_rounded,
-                      message: widget.isSearching
-                          ? LocaleKeys.no_radio_results.tr()
-                          : LocaleKeys.radio_map_empty.tr(),
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    sliver: SliverList.separated(
-                      itemCount: filteredStations.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final station = filteredStations[index];
-                        final isActive =
-                            _stationPlaybackId(station) ==
-                            widget.playingStationUuid;
-                        return _MapStationTile(
-                          station: station,
-                          isActive: isActive,
-                          isPlaying:
-                              isActive &&
-                              widget.playerState == PlayerState.playing,
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          if (filteredStations.isNotEmpty)
+                            Text(
+                              '${filteredStations.length}',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (widget.activeStation != null) ...[
+                        const SizedBox(height: 14),
+                        _NowPlayingStationCard(
+                          station: widget.activeStation!,
+                          isPlaying: widget.playerState == PlayerState.playing,
                           isLoading:
                               widget.isLoadingPlayback &&
-                              _stationPlaybackId(station) ==
+                              widget.activeStation!.stationUuid ==
                                   widget.playingStationUuid,
-                          isFavorite: _isFavorite(station),
-                          onTap: () => widget.onStationTap(station),
-                          onFavoriteToggle: () =>
-                              widget.onFavoriteToggle(station),
-                          onAddToPlaylist: () =>
-                              widget.onAddToPlaylist(station),
-                        );
-                      },
-                    ),
+                          onTap: () =>
+                              widget.onStationTap(widget.activeStation!),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      _QuickFiltersBar(
+                        selectedFilter: _quickFilter,
+                        onSelected: (filter) {
+                          setState(() {
+                            _quickFilter = _quickFilter == filter
+                                ? null
+                                : filter;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      _RegionFiltersBar(
+                        selectedFilter: _regionFilter,
+                        onSelected: (filter) {
+                          setState(() {
+                            _regionFilter = _regionFilter == filter
+                                ? null
+                                : filter;
+                          });
+                        },
+                      ),
+                      if (widget.visibleCountries.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        _VisibleCountriesBar(
+                          countries: widget.visibleCountries,
+                          selectedCountry: widget.selectedCountry,
+                          onSelected: widget.onCountrySelected,
+                        ),
+                      ],
+                      if (!widget.isLoading &&
+                          widget.errorMessage == null &&
+                          widget.stations.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        _DiscoverySections(
+                          stations: widget.stations,
+                          favoriteStations: widget.favoriteStations,
+                          onStationTap: widget.onStationTap,
+                        ),
+                      ],
+                      if (widget.isLoading) ...[
+                        const SizedBox(height: 12),
+                        _StatusChip(label: LocaleKeys.radio_map_loading.tr()),
+                      ],
+                    ],
                   ),
-              ],
-            ),
+                ),
+              ),
+              if (widget.errorMessage != null)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _MapMessage(
+                    icon: Icons.wifi_off_rounded,
+                    message: widget.errorMessage!,
+                    actionLabel: LocaleKeys.radio_map_retry.tr(),
+                    onAction: widget.onRetry,
+                  ),
+                )
+              else if (!widget.isLoading && filteredStations.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _MapMessage(
+                    icon: Icons.radio_rounded,
+                    message: widget.isSearching
+                        ? LocaleKeys.no_radio_results.tr()
+                        : LocaleKeys.radio_map_empty.tr(),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  sliver: SliverList.separated(
+                    itemCount: filteredStations.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final station = filteredStations[index];
+                      final isActive =
+                          _stationPlaybackId(station) ==
+                          widget.playingStationUuid;
+                      return _MapStationTile(
+                        station: station,
+                        isActive: isActive,
+                        isPlaying:
+                            isActive &&
+                            widget.playerState == PlayerState.playing,
+                        isLoading:
+                            widget.isLoadingPlayback &&
+                            _stationPlaybackId(station) ==
+                                widget.playingStationUuid,
+                        isFavorite: _isFavorite(station),
+                        onTap: () => widget.onStationTap(station),
+                        onFavoriteToggle: () =>
+                            widget.onFavoriteToggle(station),
+                        onAddToPlaylist: () => widget.onAddToPlaylist(station),
+                      );
+                    },
+                  ),
+                ),
+            ],
           ),
         );
       },

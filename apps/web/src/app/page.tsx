@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DownloadButton } from "@/components/download-button";
+import { DownloadOptions } from "@/components/download-options";
 import { DownloadSection } from "@/components/download-section";
 import { PhoneScreenshot } from "@/components/phone-screenshot";
 import { FeatureIcon } from "@/components/feature-icon";
@@ -19,8 +19,8 @@ export default function Home() {
     name: site.name,
     description: site.description,
     url: site.url,
-    downloadUrl: site.googlePlay,
-    operatingSystem: "Android",
+    downloadUrl: [site.appStore, site.googlePlay],
+    operatingSystem: ["iOS", "Android"],
     applicationCategory: "MultimediaApplication",
     inLanguage: ["es", "en", "pt-BR"],
     offers: {
@@ -56,9 +56,9 @@ export default function Home() {
             Una emisora cerca de casa. Otra al otro lado del planeta. Encuentra
             tu próxima favorita con StreamBeat.
           </p>
-          <DownloadButton />
+          <DownloadOptions />
           <p className="download-note">
-            Para Android. Gratis para empezar. Sin registro.
+            Para iPhone, iPad y Android. Gratis para empezar. Sin registro.
           </p>
           <Link className="text-link" href="/funcionalidades">
             Explora lo que puedes hacer <span aria-hidden="true">↗</span>

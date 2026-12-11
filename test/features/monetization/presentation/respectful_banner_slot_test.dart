@@ -88,10 +88,11 @@ void main() {
   }
 
   testWidgets(
-    'reserves stable space, loads without audio handler, releases on background and premium',
+    'reserves space only for a visible ad and releases on background and premium',
     (tester) async {
       await mount(tester);
       expect(calls.where((c) => c.method == 'loadBannerAd'), hasLength(1));
+      expect(tester.getSize(find.byType(RespectfulBannerSlot)).height, 0);
       final position = tester.getTopLeft(find.byKey(const Key('controls')));
       final ad = currentAd();
       ad.listener.onAdLoaded!(ad);
@@ -139,6 +140,10 @@ void main() {
           as Map)['size'],
       isA<AnchoredAdaptiveBannerAdSize>(),
     );
+    expect(tester.getSize(find.byType(RespectfulBannerSlot)).height, 0);
+    final ad = currentAd();
+    ad.listener.onAdLoaded!(ad);
+    await tester.pump();
     expect(tester.getSize(find.byType(RespectfulBannerSlot)).height, 114);
     await tester.pumpWidget(const SizedBox());
   });
@@ -158,6 +163,7 @@ void main() {
   testWidgets('does not request ads without consent', (tester) async {
     await mount(tester, consent: false);
     expect(calls.where((c) => c.method == 'loadBannerAd'), isEmpty);
+    expect(tester.getSize(find.byType(RespectfulBannerSlot)).height, 0);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -171,6 +177,7 @@ void main() {
         LoadAdError(3, 'test', 'No fill', null),
       );
       await tester.pump(const Duration(seconds: 59));
+      expect(tester.getSize(find.byType(RespectfulBannerSlot)).height, 0);
       expect(calls.where((c) => c.method == 'loadBannerAd'), hasLength(1));
       await tester.pump(const Duration(seconds: 1));
       expect(calls.where((c) => c.method == 'loadBannerAd'), hasLength(2));

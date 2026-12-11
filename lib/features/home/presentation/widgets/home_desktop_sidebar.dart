@@ -30,10 +30,12 @@ class HomeDesktopSidebar extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _HomeDesktopNavItem(
-                icon: Icons.home_rounded,
-                label: LocaleKeys.home.tr(),
-                selected: currentPath == '/home',
-                onTap: () => route.go('/home'),
+                icon: Icons.radio_rounded,
+                label: LocaleKeys.radio_map_explorer_short.tr(),
+                selected:
+                    currentPath == '/radio-map' ||
+                    currentPath == '/radio-player',
+                onTap: () => route.go('/radio-map'),
               ),
               _HomeDesktopNavItem(
                 icon: Icons.library_music_rounded,
@@ -46,19 +48,6 @@ class HomeDesktopSidebar extends ConsumerWidget {
                 label: LocaleKeys.favorites.tr(),
                 selected: currentPath == '/favorites',
                 onTap: () => route.go('/favorites'),
-              ),
-              _HomeDesktopNavItem(
-                icon: Icons.radio_rounded,
-                label: LocaleKeys.radio.tr(),
-                selected:
-                    currentPath == '/radio' || currentPath == '/radio-player',
-                onTap: () => route.go('/radio'),
-              ),
-              _HomeDesktopNavItem(
-                icon: Icons.travel_explore_rounded,
-                label: LocaleKeys.radio_map_explorer.tr(),
-                selected: currentPath == '/radio-map',
-                onTap: () => route.go('/radio-map'),
               ),
               const SizedBox(height: 12),
               Divider(color: colors.outlineVariant),

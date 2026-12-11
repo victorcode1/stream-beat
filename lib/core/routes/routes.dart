@@ -5,7 +5,6 @@ import 'package:flow_music/features/favorites/presentation/pages/favorites_page.
 import 'package:flow_music/features/home/presentation/pages/home_page.dart';
 import 'package:flow_music/features/library/presentation/pages/library_page.dart';
 import 'package:flow_music/features/radio/presentation/pages/radio_map_explorer_page.dart';
-import 'package:flow_music/features/radio/presentation/pages/radio_page.dart';
 import 'package:flow_music/features/radio/presentation/pages/radio_player_page.dart';
 import 'package:flow_music/features/radio/presentation/pages/shared_station_page.dart';
 import 'package:flow_music/features/settings/presentation/pages/settings_page.dart';
@@ -24,13 +23,13 @@ class Route extends _$Route {
 
     return GoRouter(
       navigatorKey: navigatorKey,
-      initialLocation: '/home',
+      initialLocation: '/radio-map',
       observers: [if (SentryConfig.enabled) SentryNavigatorObserver()],
       routes: [
         GoRoute(
           path: '/home',
-          pageBuilder: (context, state) =>
-              _noTransitionPage(state, const HomePage()),
+          redirect: (_, state) =>
+              state.uri.replace(path: '/radio-map').toString(),
         ),
         GoRoute(
           path: '/settings',
@@ -50,8 +49,8 @@ class Route extends _$Route {
         ),
         GoRoute(
           path: '/radio',
-          pageBuilder: (context, state) =>
-              _noTransitionPage(state, const HomePage(child: RadioPage())),
+          redirect: (_, state) =>
+              state.uri.replace(path: '/radio-map').toString(),
         ),
         GoRoute(
           path: '/radio-map',

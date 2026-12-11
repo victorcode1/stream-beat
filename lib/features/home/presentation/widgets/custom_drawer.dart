@@ -51,9 +51,9 @@ class CustomDrawer extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 12),
               children: [
                 _DrawerMenuItem(
-                  icon: Icons.home_rounded,
-                  title: LocaleKeys.home.tr(),
-                  onTap: () => goTo('/home'),
+                  icon: Icons.radio_rounded,
+                  title: LocaleKeys.radio_map_explorer_short.tr(),
+                  onTap: () => goTo('/radio-map'),
                 ),
                 _DrawerMenuItem(
                   icon: Icons.library_music_rounded,
@@ -64,16 +64,6 @@ class CustomDrawer extends ConsumerWidget {
                   icon: Icons.favorite_rounded,
                   title: LocaleKeys.favorites.tr(),
                   onTap: () => goTo('/favorites'),
-                ),
-                _DrawerMenuItem(
-                  icon: Icons.radio_rounded,
-                  title: LocaleKeys.radio.tr(),
-                  onTap: () => goTo('/radio'),
-                ),
-                _DrawerMenuItem(
-                  icon: Icons.travel_explore_rounded,
-                  title: LocaleKeys.radio_map_explorer.tr(),
-                  onTap: () => goTo('/radio-map'),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(

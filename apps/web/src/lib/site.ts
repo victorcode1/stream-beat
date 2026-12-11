@@ -7,7 +7,8 @@ export const site = {
   name: "StreamBeat",
   url: baseUrl.origin,
   description:
-    "Descubre emisoras de todo el mundo, explora el mapa y escucha tus favoritas en segundo plano. Radio en vivo para Android, sin crear una cuenta.",
+    "Descubre emisoras de todo el mundo, explora el mapa y escucha tus favoritas en segundo plano. Radio en vivo para iPhone, iPad y Android, sin crear una cuenta.",
+  appStore: "https://apps.apple.com/app/streambeat-radio-en-vivo/id6811965825",
   googlePlay:
     "https://play.google.com/store/apps/details?id=com.victorflores.streambeat",
   privacy: "https://victorcode1.github.io/stream-beat/privacy/",

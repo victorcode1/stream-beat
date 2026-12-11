@@ -269,7 +269,7 @@ class _RadioPageState extends ConsumerState<RadioPage> {
                     FilledButton.tonalIcon(
                       onPressed: () => context.go('/radio-map'),
                       icon: const Icon(Icons.travel_explore_rounded),
-                      label: Text(LocaleKeys.radio_map_explorer_short.tr()),
+                      label: Text(LocaleKeys.radio_map_explorer.tr()),
                     ),
                   ],
                 ),

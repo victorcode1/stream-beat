@@ -12,8 +12,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// Un banner adaptable anclado, separado de los controles. Escuchar no lo
 /// oculta; pasar a segundo plano libera el anuncio sin tocar la sesion de audio.
 ///
-/// El tamano se resuelve antes de pedir el anuncio para reservar su altura y
-/// que los controles no se desplacen al llegar.
+/// El espacio solo se ocupa cuando hay un anuncio listo para mostrarse.
 class RespectfulBannerSlot extends ConsumerStatefulWidget {
   const RespectfulBannerSlot({super.key});
 
@@ -63,20 +62,15 @@ class _RespectfulBannerSlotState extends ConsumerState<RespectfulBannerSlot>
         if (width < AdSize.banner.width) return const SizedBox.shrink();
         if (_sizeWidth != width) _resolveSize(width);
         final size = _size;
-        // Reservar altura antes de cargar evita desplazar los botones al llegar
-        // el anuncio. El espacio se conserva al abrir/cerrar otra aplicacion.
-        return SizedBox(
-          height: (size?.height ?? AdSize.banner.height) + 24.0,
-          child: _foreground && size != null
-              ? _AnchoredBanner(key: ValueKey(size), size: size)
-              : null,
-        );
+        if (!_foreground || size == null) return const SizedBox.shrink();
+        return _AnchoredBanner(key: ValueKey(size), size: size);
       },
     );
   }
 
   void _resolveSize(int width) {
     _sizeWidth = width;
+    _size = null;
     unawaited(
       AdSize.getLargeAnchoredAdaptiveBannerAdSize(width)
           .then<AdSize?>((size) => size)

@@ -1,3 +1,4 @@
+import 'package:flow_music/features/radio/presentation/widgets/add_station_dialog.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/daily_recommendations/domain/repositories/daily_recommendation_repository.dart';
@@ -142,6 +143,17 @@ class SettingsMobileContent extends ConsumerWidget {
                         .read(particleSphereEnabledProvider.notifier)
                         .setEnabled,
                   ),
+                ),
+                const _RowDivider(),
+                _SettingsRow(
+                  icon: Icons.add_link_rounded,
+                  title: LocaleKeys.add_stations.tr(),
+                  subtitle: LocaleKeys.add_stations_subtitle.tr(),
+                  trailing: Icon(
+                    Icons.chevron_right_rounded,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  onTap: () => showAddStationDialog(context, ref),
                 ),
                 if (dailyRecommendationController.isSupported) ...[
                   const _RowDivider(),

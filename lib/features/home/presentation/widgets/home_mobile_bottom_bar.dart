@@ -35,11 +35,12 @@ class HomeMobileBottomBar extends ConsumerWidget {
         FlowBottomNav(
           destinations: [
             FlowNavDestination(
-              icon: Icons.home_outlined,
-              activeIcon: Icons.home_rounded,
-              label: LocaleKeys.home.tr(),
-              selected: currentPath == '/home',
-              onTap: () => navigate('/home'),
+              icon: Icons.radio,
+              activeIcon: Icons.radio_rounded,
+              label: LocaleKeys.radio_map_explorer_short.tr(),
+              selected:
+                  currentPath == '/radio-map' || currentPath == '/radio-player',
+              onTap: () => navigate('/radio-map'),
             ),
             FlowNavDestination(
               icon: Icons.library_music_outlined,
@@ -47,21 +48,6 @@ class HomeMobileBottomBar extends ConsumerWidget {
               label: LocaleKeys.library.tr(),
               selected: currentPath == '/library',
               onTap: () => navigate('/library'),
-            ),
-            FlowNavDestination(
-              icon: Icons.radio,
-              activeIcon: Icons.radio_rounded,
-              label: LocaleKeys.radio.tr(),
-              selected:
-                  currentPath == '/radio' || currentPath == '/radio-player',
-              onTap: () => navigate('/radio'),
-            ),
-            FlowNavDestination(
-              icon: Icons.travel_explore_outlined,
-              activeIcon: Icons.travel_explore_rounded,
-              label: LocaleKeys.radio_map_explorer_short.tr(),
-              selected: currentPath == '/radio-map',
-              onTap: () => navigate('/radio-map'),
             ),
             FlowNavDestination(
               icon: Icons.favorite_border_rounded,
@@ -88,7 +74,7 @@ class HomeMobileBottomBar extends ConsumerWidget {
 Widget previewHomeMobileBottomNav() {
   return MaterialApp(
     home: Scaffold(
-      bottomNavigationBar: HomeMobileBottomBar(currentPath: '/home'),
+      bottomNavigationBar: HomeMobileBottomBar(currentPath: '/radio-map'),
     ),
   );
 }

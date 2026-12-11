@@ -1,4 +1,4 @@
-import { DownloadButton } from "./download-button";
+import { DownloadOptions } from "./download-options";
 export function DownloadSection() {
   return (
     <section
@@ -10,7 +10,7 @@ export function DownloadSection() {
         <h2 id="download-title">Dale play a otro lugar.</h2>
         <p>Instala StreamBeat y empieza a explorar. Sin crear una cuenta.</p>
       </div>
-      <DownloadButton />
+      <DownloadOptions />
     </section>
   );
 }

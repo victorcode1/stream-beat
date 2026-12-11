@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/consts/enums.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
+import 'package:flow_music/shared/voice_search/voice_search_button.dart';
 import 'package:flutter/material.dart';
 
 class HomeMobileAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -33,6 +34,17 @@ class HomeMobileAppBar extends StatelessWidget implements PreferredSizeWidget {
               decoration: InputDecoration(
                 hintText: LocaleKeys.search_radio.tr(),
                 prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: VoiceSearchButton.isSupported
+                    ? VoiceSearchButton(
+                        onResult: (text) =>
+                            searchController!.value = TextEditingValue(
+                              text: text,
+                              selection: TextSelection.collapsed(
+                                offset: text.length,
+                              ),
+                            ),
+                      )
+                    : null,
                 filled: true,
                 fillColor: colors.surfaceContainerHighest,
                 border: OutlineInputBorder(

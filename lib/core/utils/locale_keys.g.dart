@@ -3,6 +3,12 @@
 // ignore_for_file: constant_identifier_names
 
 abstract class LocaleKeys {
+  static const voice_search = 'voice_search';
+  static const voice_search_preparing = 'voice_search_preparing';
+  static const voice_search_listening = 'voice_search_listening';
+  static const voice_search_finishing = 'voice_search_finishing';
+  static const voice_search_no_speech = 'voice_search_no_speech';
+  static const voice_search_unavailable = 'voice_search_unavailable';
   static const library_export_local = 'library_export_local';
   static const library_export_title = 'library_export_title';
   static const library_export_privacy = 'library_export_privacy';
@@ -359,6 +365,8 @@ abstract class LocaleKeys {
   static const player_home_intro = 'player_home_intro';
   static const station_search_prompt = 'station_search_prompt';
   static const station_search_directory = 'station_search_directory';
+  static const add_stations = 'add_stations';
+  static const add_stations_subtitle = 'add_stations_subtitle';
   static const station_add_by_url = 'station_add_by_url';
   static const station_name = 'station_name';
   static const station_name_required = 'station_name_required';

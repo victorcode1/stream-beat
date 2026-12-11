@@ -1,10 +1,10 @@
-import { DownloadButton } from "@/components/download-button";
+import { DownloadOptions } from "@/components/download-options";
 import { PhoneScreenshot } from "@/components/phone-screenshot";
 import { Faq } from "@/components/faq";
 import { pageMetadata } from "@/lib/metadata";
 export const metadata = pageMetadata(
-  "Descargar para Android",
-  "Instala StreamBeat desde Google Play. Escucha radio en vivo, explora el mapa y guarda tus favoritas sin crear una cuenta.",
+  "Descargar para iPhone, iPad y Android",
+  "Instala StreamBeat desde App Store o Google Play. Escucha radio en vivo, explora el mapa y guarda tus favoritas sin crear una cuenta.",
   "/descargar",
 );
 export default function DownloadPage() {
@@ -20,14 +20,18 @@ export default function DownloadPage() {
             <br />a un play.
           </h1>
           <p className="lead">
-            La edición de radio está disponible para Android en Google Play.
+            La edición de radio ya está disponible para iPhone y iPad en App
+            Store y para Android en Google Play.
           </p>
-          <DownloadButton />
+          <DownloadOptions />
           <p className="download-note">
             La tienda muestra la compatibilidad y disponibilidad para tu
             dispositivo.
           </p>
           <ul className="download-facts">
+            <li>
+              iPhone con iOS 15.0 o posterior; iPad con iPadOS 15.0 o posterior.
+            </li>
             <li>Escucha radio sin registrarte.</li>
             <li>Favoritos y listas guardados en el dispositivo.</li>
             <li>Internet necesario para escuchar las emisiones.</li>

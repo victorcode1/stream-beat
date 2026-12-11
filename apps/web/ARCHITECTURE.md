@@ -1,6 +1,6 @@
 # Arquitectura de StreamBeat web
 
-Sitio público Next.js App Router con React y TypeScript. Las rutas se prerenderizan; no hay API, autenticación, base de datos ni dependencias del runtime Flutter.
+Sitio público Next.js 16.4.6 App Router (parche de seguridad actualizado el 18 de noviembre de 2026) con React y TypeScript. Las rutas se prerenderizan; no hay API, autenticación, base de datos ni dependencias del runtime Flutter.
 
 ## Estructura
 
@@ -13,7 +13,7 @@ Sitio público Next.js App Router con React y TypeScript. Las rutas se prerender
 
 La identidad visual usa azul petróleo `#0c242a`, verde turquesa `#0ed3bc`, blanco frío `#f5faf9`, gris `#536b70` y líneas `#cddedb`. La tipografía Geist se sirve localmente con su licencia. La portada se organiza como una señal que recorre el mundo, con órbitas estáticas alrededor de una captura real. Las secciones alternan fondo claro y azul petróleo, sin animaciones automáticas. El menú se ajusta a dos filas en móvil. FAQ usa details/summary nativos.
 
-La fuente del contenido es local y no hay solicitudes al CMS. No se publican cifras, testimonios ni precios inventados. La descarga oficial es Android; iOS no se anuncia como disponible. Emisoras, privacidad y eliminación histórica conservan los destinos públicos existentes en GitHub Pages. El dominio de Vercel es independiente de esos servicios.
+La fuente del contenido es local y no hay solicitudes al CMS. No se publican cifras, testimonios ni precios inventados. Las descargas oficiales son App Store para iPhone y Google Play para Android, centralizadas en `site.ts`. `DownloadOptions` reúne ambos botones en portada, descarga y cierre de funcionalidades, con ajuste de líneas en móvil. Los datos estructurados anuncian iOS y Android. La ficha pública de App Store se verificó el 18 de noviembre de 2026. Emisoras, privacidad y eliminación histórica conservan los destinos públicos existentes en GitHub Pages. El dominio de Vercel es independiente de esos servicios.
 
 ## Despliegue y validación
 

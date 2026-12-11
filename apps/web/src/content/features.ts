@@ -62,7 +62,7 @@ export const faqs = [
   {
     question: "¿StreamBeat es gratis?",
     answer:
-      "Las funciones de radio están disponibles sin compra. La app puede mostrar un banner publicitario. Puedes consultar dentro de la app los aportes opcionales para quitar anuncios; los importes y la disponibilidad dependen de la tienda y tu región.",
+      "Las funciones de radio están disponibles sin compra. La app puede mostrar un banner publicitario. Puedes consultar dentro de la app los aportes opcionales de pago único para quitar los anuncios de la app, sin renovación automática; los importes y la disponibilidad dependen de la tienda y tu región.",
   },
   {
     question: "¿Mis favoritos se sincronizan?",
@@ -77,6 +77,6 @@ export const faqs = [
   {
     question: "¿Está disponible para iPhone?",
     answer:
-      "Esta web enlaza la descarga de Android en Google Play. Aquí publicaremos otras opciones de descarga cuando estén disponibles.",
+      "Sí. StreamBeat · Radio en vivo ya está disponible en App Store para iPhone y iPad, desde iOS y iPadOS 15.0. También puedes descargar la edición de Android desde Google Play. Cada tienda muestra la compatibilidad y disponibilidad para tu dispositivo y región.",
   },
 ];
