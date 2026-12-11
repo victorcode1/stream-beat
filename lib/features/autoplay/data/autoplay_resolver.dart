@@ -55,7 +55,8 @@ Future<ResolvedAudio?> _resolveViaYoutubeExplode(
   // El manifiesto ya trae la duracion en el parametro `dur` de la URL, y la
   // sugerencia suele traerla tambien: pedir ademas los metadatos del video
   // duplicaba la espera de cada pista precargada.
-  final manifest = await sharedYoutubeExplode.videos.streamsClient.getManifest(
+  final manifest = await getPlaybackManifest(
+    sharedYoutubeExplode.videos.streamsClient,
     suggestion.videoId,
   );
   final playbackStream = pickYoutubePlaybackStream(

@@ -681,7 +681,10 @@ class SongController extends ChangeNotifier {
                 return null;
               },
             );
-        final manifest = await yt.videos.streamsClient.getManifest(videoId);
+        final manifest = await getPlaybackManifest(
+          yt.videos.streamsClient,
+          videoId,
+        );
         final videoInfo = await videoInfoFuture;
         if (!_isCurrentPlaybackRequest(generation)) return;
         _videoInfo = videoInfo;
@@ -1417,7 +1420,10 @@ class SongController extends ChangeNotifier {
       final video = await yt.videos.get(videoId);
       if (_currentVideoId == videoId) _videoInfo = video;
 
-      final manifest = await yt.videos.streamsClient.getManifest(videoId);
+      final manifest = await getPlaybackManifest(
+        yt.videos.streamsClient,
+        videoId,
+      );
       final StreamInfo downloadStream;
       if (_isApplePlatform && manifest.muxed.isNotEmpty) {
         downloadStream = pickYoutubePlaybackStream(
