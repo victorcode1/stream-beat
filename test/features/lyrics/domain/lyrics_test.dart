@@ -43,4 +43,42 @@ void main() {
       expect(lyrics.lines.map((l) => l.text), ['Line 1', 'Line 2']);
     });
   });
+
+  group('lineProgress', () {
+    final lyrics = Lyrics(
+      source: 'test',
+      lines: parseLrc('''
+[00:10.00]Hola
+[00:12.00]Una linea larga que dura mucho mas que dos segundos
+[01:00.00]Final
+'''),
+    );
+
+    test('fills a short line over its estimated singing time', () {
+      // "Hola": 600 ms + 4 letras × 90 ms = 960 ms, antes de la siguiente.
+      expect(lyrics.lineWindow(0), (
+        const Duration(seconds: 10),
+        const Duration(milliseconds: 10960),
+      ));
+      expect(lyrics.lineProgress(0, const Duration(seconds: 10)), 0);
+      expect(
+        lyrics.lineProgress(0, const Duration(milliseconds: 10480)),
+        closeTo(0.5, 0.01),
+      );
+      expect(lyrics.lineProgress(0, const Duration(seconds: 11)), 1);
+    });
+
+    test('long instrumental gaps end by the length of the text', () {
+      final (start, end) = lyrics.lineWindow(1)!;
+      expect(start, const Duration(seconds: 12));
+      expect(end, lessThan(const Duration(seconds: 60)));
+      expect(lyrics.lineProgress(1, const Duration(seconds: 30)), 1);
+    });
+
+    test('plain lyrics have no progress', () {
+      final plain = Lyrics(source: 'test', lines: parsePlainLyrics('a\nb'));
+      expect(plain.lineWindow(0), isNull);
+      expect(plain.lineProgress(0, const Duration(seconds: 5)), 0);
+    });
+  });
 }

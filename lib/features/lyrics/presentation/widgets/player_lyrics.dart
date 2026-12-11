@@ -5,6 +5,7 @@ import 'package:flow_music/core/audio/flow_player.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/lyrics/domain/lyrics.dart';
 import 'package:flow_music/features/lyrics/presentation/controllers/lyrics_providers.dart';
+import 'package:flow_music/features/lyrics/presentation/widgets/karaoke_line_text.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -97,6 +98,10 @@ class _LyricsPreview extends StatelessWidget {
     // Sin tiempos se ofrecen los dos primeros versos como entrada.
     final current = lyrics.isSynced ? lineAt(active) : lineAt(0);
     final next = lyrics.isSynced ? lineAt(active + 1) : lineAt(1);
+    final currentStyle = theme.textTheme.titleLarge?.copyWith(
+      fontWeight: FontWeight.w800,
+      height: 1.2,
+    );
 
     return GestureDetector(
       key: const Key('lyrics-preview'),
@@ -118,17 +123,27 @@ class _LyricsPreview extends StatelessWidget {
             children: [
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
-                child: Text(
-                  current.isEmpty ? '♪' : current,
-                  key: ValueKey('current-$active-$current'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    height: 1.2,
+                child: switch (lyrics.lineWindow(active)) {
+                  (final start, final end) when current.isNotEmpty =>
+                    KaraokeLineText(
+                      key: ValueKey('current-$active-$current'),
+                      text: current,
+                      maxLines: 2,
+                      style: currentStyle,
+                      dimColor: Colors.white.withValues(alpha: 0.5),
+                      fillColor: Colors.white,
+                      start: start,
+                      end: end,
+                      position: position,
+                    ),
+                  _ => Text(
+                    current.isEmpty ? '♪' : current,
+                    key: ValueKey('current-$active-$current'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: currentStyle?.copyWith(color: Colors.white),
                   ),
-                ),
+                },
               ),
               if (next.isNotEmpty) ...[
                 const SizedBox(height: 4),
@@ -292,6 +307,10 @@ class _PlayerLyricsPanelState extends State<PlayerLyricsPanel> {
               key: index == active ? _activeKey : null,
               line: found.lines[index],
               style: baseStyle,
+              // La linea que suena se va rellenando mientras se canta.
+              karaoke: index == active ? found.lineWindow(index) : null,
+              position: widget.position,
+              dimColor: colors.onSurface.withValues(alpha: 0.45),
               color: !found.isSynced || index == active
                   ? colors.onSurface
                   : colors.onSurface.withValues(
@@ -320,12 +339,20 @@ class _LyricRow extends StatelessWidget {
     required this.line,
     required this.style,
     required this.color,
+    required this.dimColor,
+    required this.position,
+    this.karaoke,
     this.onTap,
   });
 
   final LyricLine line;
   final TextStyle? style;
   final Color color;
+  final Color dimColor;
+  final Duration position;
+
+  /// Inicio y fin de la linea cuando es la que suena; null la pinta entera.
+  final (Duration, Duration)? karaoke;
   final VoidCallback? onTap;
 
   @override
@@ -337,11 +364,22 @@ class _LyricRow extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 240),
-          style: (style ?? const TextStyle()).copyWith(color: color),
-          child: Text(line.text),
-        ),
+        child: switch (karaoke) {
+          (final start, final end) => KaraokeLineText(
+            text: line.text,
+            style: style,
+            dimColor: dimColor,
+            fillColor: color,
+            start: start,
+            end: end,
+            position: position,
+          ),
+          null => AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 240),
+            style: (style ?? const TextStyle()).copyWith(color: color),
+            child: Text(line.text),
+          ),
+        },
       ),
     );
   }

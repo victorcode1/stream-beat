@@ -18,6 +18,33 @@ class Lyrics {
   /// Trae tiempos por linea, asi que se puede resaltar la que suena.
   bool get isSynced => lines.isNotEmpty && lines.first.time != null;
 
+  /// Momento en que empieza y termina de cantarse la linea [index].
+  ///
+  /// La letra solo trae el inicio de cada linea. El final es el inicio de la
+  /// siguiente, salvo que haya una pausa larga (un solo, un puente): entonces
+  /// se estima por la cantidad de letras, para que el relleno no se arrastre
+  /// durante la parte instrumental.
+  (Duration, Duration)? lineWindow(int index) {
+    if (!isSynced || index < 0 || index >= lines.length) return null;
+    final start = lines[index].time!;
+    final estimated = Duration(
+      milliseconds: 600 + lines[index].text.length * 90,
+    );
+    final next = index + 1 < lines.length ? lines[index + 1].time! : null;
+    final gap = next == null ? estimated : next - start;
+    return (start, start + (gap < estimated ? gap : estimated));
+  }
+
+  /// Cuanto se ha cantado de la linea [index] en [position], de 0 a 1.
+  double lineProgress(int index, Duration position) {
+    final window = lineWindow(index);
+    if (window == null) return 0;
+    final (start, end) = window;
+    final total = (end - start).inMilliseconds;
+    if (total <= 0) return 1;
+    return ((position - start).inMilliseconds / total).clamp(0.0, 1.0);
+  }
+
   /// Indice de la linea que suena en [position], o -1 antes de la primera.
   int activeIndex(Duration position) {
     if (!isSynced) return -1;
