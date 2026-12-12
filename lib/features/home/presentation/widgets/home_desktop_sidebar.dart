@@ -20,8 +20,17 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// Sigue el riel del mockup "StreamBeat — Rediseño": navegacion arriba, las
 /// playlists del usuario en medio (scrollean cuando no caben) y Configuracion
 /// anclada abajo.
+///
+/// Con [compact] se dibuja como riel fijo de iconos para el televisor: siempre
+/// visible, para que la flecha izquierda del control remoto llegue a la
+/// navegacion sin abrir un drawer.
 class HomeDesktopSidebar extends ConsumerWidget {
-  const HomeDesktopSidebar({super.key});
+  const HomeDesktopSidebar({super.key, this.compact = false});
+
+  /// Ancho del riel compacto del televisor.
+  static const double compactWidth = 116;
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,6 +58,8 @@ class HomeDesktopSidebar extends ConsumerWidget {
       );
     }
 
+    if (compact) return _compactRail(context, colors, currentPath, navigateTo);
+
     // Vidrio esmerilado con el tinte del acento, para que el drawer tome el
     // tema de la app sin perder legibilidad sobre el contenido.
     return ClipRect(
@@ -60,6 +71,56 @@ class HomeDesktopSidebar extends ConsumerWidget {
           currentPath,
           playlists,
           navigateTo,
+        ),
+      ),
+    );
+  }
+
+  /// Riel del televisor: las mismas secciones que el drawer, en iconos con
+  /// su nombre debajo. Sin playlists: con el control remoto pesa recorrerlas.
+  Widget _compactRail(
+    BuildContext context,
+    ColorScheme colors,
+    String currentPath,
+    void Function(String) navigateTo,
+  ) {
+    Widget item(String path, IconData icon, String label) => _TvRailItem(
+      icon: icon,
+      label: label,
+      selected: currentPath == path,
+      onTap: () => navigateTo(path),
+    );
+
+    return Container(
+      width: compactWidth,
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: 0.55),
+        border: Border(right: BorderSide(color: colors.outlineVariant)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+      child: FocusTraversalGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            item('/home', Icons.home_rounded, LocaleKeys.home.tr()),
+            item(
+              '/library',
+              Icons.library_music_rounded,
+              LocaleKeys.library.tr(),
+            ),
+            item(
+              '/favorites',
+              Icons.favorite_rounded,
+              LocaleKeys.favorites.tr(),
+            ),
+            item(
+              '/radio-map',
+              Icons.travel_explore_rounded,
+              LocaleKeys.radio_map_explorer_short.tr(),
+            ),
+            const Spacer(),
+            item('/settings', Icons.settings_rounded, LocaleKeys.settings.tr()),
+          ],
         ),
       ),
     );
@@ -369,6 +430,85 @@ class _HomeDesktopNavItem extends StatelessWidget {
                           : colors.onSurfaceVariant,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Boton del riel del televisor: icono grande con su nombre debajo. Al
+/// enfocarse con el control remoto se rellena y se bordea con el acento.
+class _TvRailItem extends StatefulWidget {
+  const _TvRailItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_TvRailItem> createState() => _TvRailItemState();
+}
+
+class _TvRailItemState extends State<_TvRailItem> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final highlighted = widget.selected || _focused;
+    final foreground = highlighted ? colors.primary : colors.onSurfaceVariant;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: _focused
+            ? colors.primary.withValues(alpha: 0.22)
+            : widget.selected
+            ? colors.primary.withValues(alpha: 0.12)
+            : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: _focused
+              ? BorderSide(color: colors.primary, width: 2.5)
+              : BorderSide.none,
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: widget.onTap,
+          // Al abrir una seccion el foco arranca en su entrada del riel, asi
+          // siempre se ve donde esta el control remoto.
+          autofocus: widget.selected,
+          onFocusChange: (value) => setState(() => _focused = value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Column(
+              children: [
+                Icon(widget.icon, color: foreground, size: 26),
+                const SizedBox(height: 4),
+                Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  // El riel es angosto: su etiqueta no crece con el texto
+                  // ampliado del televisor, para que "Configuracion" quepa.
+                  textScaler: TextScaler.noScaling,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontSize: 13,
+                    color: foreground,
+                    fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
                   ),
                 ),
               ],

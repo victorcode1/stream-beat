@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
@@ -132,7 +134,29 @@ class ModernPlayerWideLayout extends StatelessWidget {
 
   /// Columna central del reproductor inmersivo: origen, carátula, y los
   /// controles (título + onda de progreso + transporte).
+  ///
+  /// En pantallas apaisadas y bajas (televisor, ventana achatada) la columna
+  /// no cabe y los controles quedaban fuera de la pantalla: ahi la caratula
+  /// pasa a la izquierda y los controles a la derecha, todo a la vista sin
+  /// desplazarse. Se decide por el espacio disponible, no por plataforma.
   Widget _buildNowPlaying(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final short =
+            constraints.maxHeight < _stackedMinHeight &&
+            constraints.maxWidth >= _sideBySideMinWidth;
+        return short ? _buildSideBySide(constraints) : _buildStacked();
+      },
+    );
+  }
+
+  /// Alto minimo para apilar caratula y controles sin desplazarse.
+  static const double _stackedMinHeight = 640;
+
+  /// Ancho minimo para poner caratula y controles lado a lado.
+  static const double _sideBySideMinWidth = 640;
+
+  Widget _buildStacked() {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(40, 28, 40, 32),
@@ -142,66 +166,112 @@ class ModernPlayerWideLayout extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              if ((sourceLabel ?? '').isNotEmpty) ...[
-                Text(
-                  sourceLabel!.toUpperCase(),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    letterSpacing: 1.6,
-                  ),
-                ),
-                const SizedBox(height: 20),
-              ],
+              ..._sourceLabel(),
               // La caratula mide 300px como en el mockup, pero se encoge si
               // la ventana esta en su ancho minimo con el riel de cola
-              // abierto: el reproductor se estrecha en vez de desbordar (el
-              // diseno de escritorio ya no cede el sitio al shell movil).
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 300),
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: webEmbedVideoId == null
-                      ? Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            AnimatedOpacity(
-                              duration: const Duration(milliseconds: 260),
-                              opacity: isBusy ? 0.5 : 1,
-                              child: TrackChangeTransition(
-                                trackKey: trackKey.isNotEmpty
-                                    ? trackKey
-                                    : (thumbnailUrl ?? ''),
-                                forward: forward,
-                                expandToParent: true,
-                                child: ModernPlayerArtwork(
-                                  theme: theme,
-                                  videoController: videoController,
-                                  thumbnailUrl: thumbnailUrl,
-                                  borderRadius: 18,
-                                ),
-                              ),
-                            ),
-                            if (isBusy)
-                              Center(
-                                child: SizedBox.square(
-                                  dimension: 32,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.6,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        )
-                      : _buildWebEmbed(webEmbedVideoId!),
-                ),
-              ),
+              // abierto: el reproductor se estrecha en vez de desbordar.
+              _buildArtwork(300),
               const SizedBox(height: 28),
-              if (webEmbedVideoId != null) _buildWebEmbedStatus() else controls,
+              _controlsOrStatus(),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSideBySide(BoxConstraints constraints) {
+    const padding = EdgeInsets.fromLTRB(36, 24, 36, 24);
+    // La caratula llena el alto, pero nunca deja a los controles menos de
+    // ~55% del ancho: con el riel de cola abierto el titulo se cortaba.
+    final artSize = math
+        .min(
+          constraints.maxHeight - padding.vertical,
+          (constraints.maxWidth - padding.horizontal) * 0.45,
+        )
+        .clamp(160.0, 360.0)
+        .toDouble();
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          _buildArtwork(artSize),
+          const SizedBox(width: 40),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [..._sourceLabel(), _controlsOrStatus()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _sourceLabel() {
+    if ((sourceLabel ?? '').isEmpty) return const [];
+    return [
+      Text(
+        sourceLabel!.toUpperCase(),
+        textAlign: TextAlign.center,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          letterSpacing: 1.6,
+        ),
+      ),
+      const SizedBox(height: 20),
+    ];
+  }
+
+  Widget _controlsOrStatus() =>
+      webEmbedVideoId != null ? _buildWebEmbedStatus() : controls;
+
+  Widget _buildArtwork(double size) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: size),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: webEmbedVideoId == null
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 260),
+                    opacity: isBusy ? 0.5 : 1,
+                    child: TrackChangeTransition(
+                      trackKey: trackKey.isNotEmpty
+                          ? trackKey
+                          : (thumbnailUrl ?? ''),
+                      forward: forward,
+                      expandToParent: true,
+                      child: ModernPlayerArtwork(
+                        theme: theme,
+                        videoController: videoController,
+                        thumbnailUrl: thumbnailUrl,
+                        borderRadius: 18,
+                      ),
+                    ),
+                  ),
+                  if (isBusy)
+                    Center(
+                      child: SizedBox.square(
+                        dimension: 32,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.6,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                ],
+              )
+            : _buildWebEmbed(webEmbedVideoId!),
       ),
     );
   }

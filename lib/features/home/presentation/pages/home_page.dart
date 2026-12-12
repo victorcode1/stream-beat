@@ -2,6 +2,7 @@ import 'package:flow_music/features/home/presentation/widgets/slow_playback_noti
 import 'package:flow_music/core/audio/now_playing_provider.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
+import 'package:flow_music/core/utils/tv_mode.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_page_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_search_scope.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_view_controller.dart';
@@ -39,6 +40,21 @@ class _HomePageState extends ConsumerState<HomePage> {
     } else {
       scaffold.openDrawer();
     }
+  }
+
+  /// Boton Atras del control remoto en el televisor: la app navega con
+  /// `go`, sin historial, asi que Atras cerraria la app desde cualquier
+  /// seccion. Primero cierra la lista abierta, luego vuelve a Inicio, y solo
+  /// desde Inicio deja salir.
+  bool _tvCanExit(String currentPath, ViewState viewState) =>
+      currentPath == '/home' && viewState is Suggested;
+
+  void _tvBack(String currentPath, ViewState viewState) {
+    if (widget.child == null && viewState is! Suggested) {
+      ref.read(homeViewProvider.notifier).back();
+      return;
+    }
+    context.go('/home');
   }
 
   @override
@@ -94,8 +110,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       // `FlowDesktopTheme` re-tinta las superficies al negro azulado del
       // rediseno. Se aplica aqui, envolviendo solo esta rama, para que el shell
       // movil siga con los grises neutros del tema compartido.
-      return Theme(
-        data: FlowDesktopTheme.of(Theme.of(context)),
+      final desktopTheme = FlowDesktopTheme.of(Theme.of(context));
+      final desktopShell = Theme(
+        data: isTvDevice ? tvTheme(desktopTheme) : desktopTheme,
         child: Builder(
           builder: (context) {
             final colors = Theme.of(context).colorScheme;
@@ -106,7 +123,8 @@ class _HomePageState extends ConsumerState<HomePage> {
                   HomeDesktopTopBar(
                     query: viewCtr.setQuery,
                     searchScope: searchScope,
-                    onToggleMenu: _toggleDesktopMenu,
+                    // En el televisor la navegacion es un riel fijo.
+                    onToggleMenu: isTvDevice ? null : _toggleDesktopMenu,
                   ),
                   // La navegacion vive en un drawer que se despliega bajo la
                   // barra superior, asi el contenido usa todo el ancho.
@@ -115,20 +133,32 @@ class _HomePageState extends ConsumerState<HomePage> {
                       key: _desktopScaffoldKey,
                       backgroundColor: Colors.transparent,
                       drawerScrimColor: Colors.black.withValues(alpha: 0.4),
-                      drawer: const Drawer(
-                        width: FlowDesktopTheme.sidebarWidth,
-                        backgroundColor: Colors.transparent,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(),
-                        child: HomeDesktopSidebar(),
-                      ),
-                      body: ColoredBox(
-                        color: colors.surface.withValues(alpha: 0.32),
-                        child: HomePageContent(
-                          viewState: viewState,
-                          viewController: viewCtr,
-                          child: widget.child,
-                        ),
+                      drawer: isTvDevice
+                          ? null
+                          : const Drawer(
+                              width: FlowDesktopTheme.sidebarWidth,
+                              backgroundColor: Colors.transparent,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(),
+                              child: HomeDesktopSidebar(),
+                            ),
+                      body: Row(
+                        children: [
+                          if (isTvDevice)
+                            const HomeDesktopSidebar(compact: true),
+                          Expanded(
+                            child: ColoredBox(
+                              color: colors.surface.withValues(alpha: 0.32),
+                              child: FocusTraversalGroup(
+                                child: HomePageContent(
+                                  viewState: viewState,
+                                  viewController: viewCtr,
+                                  child: widget.child,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -139,6 +169,14 @@ class _HomePageState extends ConsumerState<HomePage> {
             );
           },
         ),
+      );
+      if (!isTvDevice) return desktopShell;
+      return PopScope(
+        canPop: _tvCanExit(currentPath, viewState),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _tvBack(currentPath, viewState);
+        },
+        child: desktopShell,
       );
     }
 

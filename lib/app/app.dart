@@ -5,6 +5,7 @@ import 'package:flow_music/core/routes/routes.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
 import 'package:flow_music/core/theme/flow_scroll_behavior.dart';
 import 'package:flow_music/core/utils/main_controller.dart';
+import 'package:flow_music/core/utils/tv_mode.dart';
 import 'package:flow_music/features/autoplay/presentation/controllers/cache_status_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/accent_color_controller.dart';
 import 'package:flow_music/features/radio/presentation/widgets/particles_fly.dart';
@@ -68,6 +69,8 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       routerConfig: router,
       scrollBehavior: const FlowScrollBehavior(),
+      // En el televisor el boton central del control remoto activa lo enfocado.
+      shortcuts: isTvDevice ? tvShortcuts : null,
       localizationsDelegates: context.localizationDelegates,
       supportedLocales: context.supportedLocales,
       locale: context.locale,
@@ -123,7 +126,15 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
-                        ?navigator,
+                        if (navigator != null)
+                          isTvDevice
+                              ? Padding(
+                                  padding: tvSafeMargin(
+                                    MediaQuery.sizeOf(context),
+                                  ),
+                                  child: navigator,
+                                )
+                              : navigator,
                       ],
                     ),
                   );
@@ -132,7 +143,18 @@ class _MainAppState extends ConsumerState<MainApp> with WidgetsBindingObserver {
             },
           ),
         );
-        return supportsAutoClose ? AutoCloseScope(child: content) : content;
+        // En el televisor: lienzo 16:9 fijo y, encima, el anillo que marca
+        // el elemento enfocado con el control remoto.
+        final scaled = isTvDevice
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  TvCanvas(child: content),
+                  TvFocusRing(color: accent.color),
+                ],
+              )
+            : content;
+        return supportsAutoClose ? AutoCloseScope(child: scaled) : scaled;
       },
     );
   }

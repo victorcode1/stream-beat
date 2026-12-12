@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flow_music/core/utils/tv_mode.dart';
 import 'package:flutter/material.dart';
 
 /// Ancho minimo que necesita el shell de escritorio para respirar (sidebar de
@@ -20,14 +21,19 @@ const double flowContentMaxWidth = 1320;
 /// En web `defaultTargetPlatform` refleja el sistema del navegador, asi que
 /// esta misma condicion deja el shell de escritorio en un navegador de
 /// escritorio y el movil en un telefono.
-bool get supportsFlowDesktopShell => switch (defaultTargetPlatform) {
-  TargetPlatform.macOS ||
-  TargetPlatform.windows ||
-  TargetPlatform.linux => true,
-  TargetPlatform.android ||
-  TargetPlatform.iOS ||
-  TargetPlatform.fuchsia => false,
-};
+///
+/// Los televisores (Android TV) tambien usan este shell: la pantalla es 16:9
+/// apaisada y el shell movil, pensado para un telefono vertical, se rompe.
+bool get supportsFlowDesktopShell =>
+    isTvDevice ||
+    switch (defaultTargetPlatform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux => true,
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.fuchsia => false,
+    };
 
 /// `true` cuando la pantalla se dibuja dentro del shell de escritorio.
 ///

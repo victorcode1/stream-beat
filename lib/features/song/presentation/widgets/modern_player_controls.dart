@@ -1,6 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
+import 'package:flow_music/core/utils/tv_mode.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'track_change_transition.dart';
 import 'artist_name_button.dart';
@@ -323,13 +325,20 @@ class ModernPlayerControls extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: IconButton(
-                  icon: Icon(
-                    isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    size: wide ? 32 : 40,
+                // En el televisor el foco arranca en play/pausa: lo primero
+                // que se busca con el control remoto.
+                child: TvInitialFocus(
+                  builder: (focusNode) => IconButton(
+                    focusNode: focusNode,
+                    icon: Icon(
+                      isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      size: wide ? 32 : 40,
+                    ),
+                    onPressed: onTogglePlayPause,
+                    color: const Color(0xFF121212),
                   ),
-                  onPressed: onTogglePlayPause,
-                  color: const Color(0xFF121212),
                 ),
               ),
               IconButton(
@@ -418,6 +427,23 @@ class _ProgressSeekBarState extends State<_ProgressSeekBar>
   );
   bool _hovered = false;
   bool _dragging = false;
+  bool _focused = false;
+
+  /// Salto de cada flecha del control remoto: 2% de la cancion.
+  static const _keyStep = 0.02;
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    final onSeek = widget.onSeek;
+    if (onSeek == null || event is KeyUpEvent) return KeyEventResult.ignored;
+    final step = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => -_keyStep,
+      LogicalKeyboardKey.arrowRight => _keyStep,
+      _ => null,
+    };
+    if (step == null) return KeyEventResult.ignored;
+    onSeek((widget.progress + step).clamp(0.0, 1.0));
+    return KeyEventResult.handled;
+  }
 
   @override
   void initState() {
@@ -444,7 +470,7 @@ class _ProgressSeekBarState extends State<_ProgressSeekBar>
 
   @override
   Widget build(BuildContext context) {
-    final active = _hovered || _dragging;
+    final active = _hovered || _dragging || _focused;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -454,7 +480,7 @@ class _ProgressSeekBarState extends State<_ProgressSeekBar>
           widget.onSeek!((dx / width).clamp(0.0, 1.0));
         }
 
-        return MouseRegion(
+        final bar = MouseRegion(
           cursor: widget.onSeek == null
               ? MouseCursor.defer
               : SystemMouseCursors.click,
@@ -487,6 +513,14 @@ class _ProgressSeekBarState extends State<_ProgressSeekBar>
               ),
             ),
           ),
+        );
+        // Con el control remoto la barra se enfoca y las flechas adelantan o
+        // retroceden; arriba y abajo siguen moviendo el foco.
+        return Focus(
+          canRequestFocus: widget.onSeek != null,
+          onKeyEvent: _onKey,
+          onFocusChange: (value) => setState(() => _focused = value),
+          child: bar,
         );
       },
     );
@@ -796,8 +830,12 @@ class _SecondaryControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    // Wrap en vez de Row: en columnas angostas (televisor, ventana estrecha)
+    // los dos grupos bajan de linea en vez de desbordar.
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: 4,
       children: [
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -872,29 +910,32 @@ class _SecondaryControls extends StatelessWidget {
               ),
               onPressed: onToggleMute,
             ),
-            SizedBox(
-              width: 90,
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 4,
-                  activeTrackColor: theme.colorScheme.onSurface,
-                  inactiveTrackColor: theme.colorScheme.onSurface.withValues(
-                    alpha: 0.18,
+            // En el televisor el volumen va con el control remoto, y un
+            // slider enfocable se comeria las flechas izquierda/derecha.
+            if (!isTvDevice)
+              SizedBox(
+                width: 90,
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 4,
+                    activeTrackColor: theme.colorScheme.onSurface,
+                    inactiveTrackColor: theme.colorScheme.onSurface.withValues(
+                      alpha: 0.18,
+                    ),
+                    thumbColor: theme.colorScheme.onSurface,
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 12,
+                    ),
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: 5.5,
+                    ),
                   ),
-                  thumbColor: theme.colorScheme.onSurface,
-                  overlayShape: const RoundSliderOverlayShape(
-                    overlayRadius: 12,
+                  child: Slider(
+                    value: (isMuted ? 0.0 : volume).clamp(0.0, 1.0),
+                    onChanged: onVolumeChanged,
                   ),
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 5.5,
-                  ),
-                ),
-                child: Slider(
-                  value: (isMuted ? 0.0 : volume).clamp(0.0, 1.0),
-                  onChanged: onVolumeChanged,
                 ),
               ),
-            ),
           ],
         ),
       ],
