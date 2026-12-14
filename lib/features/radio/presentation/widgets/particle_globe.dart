@@ -84,8 +84,6 @@ class _ParticleGlobeState extends State<ParticleGlobe>
   double _zoom = 1;
   double _startZoom = 1;
   double _baseRadius = 0;
-  final _touches = <int, Offset>{};
-  Offset _lastFocus = Offset.zero;
   Offset _centerOffset = Offset.zero;
 
   /// Vuelo hacia un pais: desde/hasta y progreso (0..1).
@@ -181,32 +179,28 @@ class _ParticleGlobeState extends State<ParticleGlobe>
     } else if (widget.autoRotate && !_dragging && !_overlay.isShowing) {
       _centerLon += _drift * dt;
     }
+    // Ampliado, el planeta se desliza al centro de la pantalla y se queda ahí.
+    final centering = _overlay.isShowing && _centerOffset != Offset.zero;
+    if (centering) {
+      _centerOffset *= math.pow(0.0005, dt).toDouble();
+      if (_centerOffset.distance < 0.5) _centerOffset = Offset.zero;
+    }
     _sincePaint += dt;
-    final busy = _dragging || flight != null;
+    final busy = _dragging || flight != null || centering;
     if (!busy && _sincePaint < _idleFrame) return;
     _sincePaint = 0;
     _frame.value++;
-  }
-
-  void _pointerDown(PointerDownEvent event) {
-    _touches[event.pointer] = event.position;
-    // El reconocedor espera a que se supere el umbral antes de iniciar la escala.
-    if (_touches.length == 2) {
-      _lastFocus = (_touches.values.first + _touches.values.last) / 2;
-    }
   }
 
   void _startScale(ScaleStartDetails details) {
     _dragging = true;
     _flight = null;
     _startZoom = _zoom;
-    if (details.pointerCount != 2) _lastFocus = details.focalPoint;
   }
 
   void _updateScale(ScaleUpdateDetails details) {
     final box = context.findRenderObject()! as RenderBox;
     if (box.size.isEmpty) return;
-    final focus = details.focalPoint;
     if (details.pointerCount >= 2) {
       final next = (_startZoom * details.scale).clamp(1.0, 8.0);
       final screen = MediaQuery.sizeOf(context);
@@ -218,17 +212,6 @@ class _ParticleGlobeState extends State<ParticleGlobe>
             box.localToGlobal(box.size.center(Offset.zero)) - middle;
         setState(_overlay.show);
       }
-      // Conserva bajo los dedos el punto que se está ampliando.
-      final previousFocus = _lastFocus;
-      _lastFocus = focus;
-      final center =
-          focus + (middle + _centerOffset - previousFocus) * (next / _zoom);
-      _centerOffset =
-          Offset(
-            center.dx.clamp(0.0, screen.width),
-            center.dy.clamp(0.0, screen.height),
-          ) -
-          middle;
       _zoom = next;
     } else {
       final radius = _overlay.isShowing
@@ -291,32 +274,26 @@ class _ParticleGlobeState extends State<ParticleGlobe>
         if (points == null) return const SizedBox.expand();
         final expanded = _overlay.isShowing;
         Widget surface({required bool visible}) {
-          return Listener(
-            onPointerDown: _pointerDown,
-            onPointerMove: (event) => _touches[event.pointer] = event.position,
-            onPointerUp: (event) => _touches.remove(event.pointer),
-            onPointerCancel: (event) => _touches.remove(event.pointer),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              dragStartBehavior: DragStartBehavior.down,
-              onScaleStart: _startScale,
-              onScaleUpdate: _updateScale,
-              onScaleEnd: _endScale,
-              onTapUp: _onTapUp,
-              child: visible
-                  ? RepaintBoundary(
-                      child: CustomPaint(
-                        size: Size.infinite,
-                        painter: _GlobePainter(
-                          repaint: _frame,
-                          state: this,
-                          points: points,
-                          colors: colors,
-                        ),
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            dragStartBehavior: DragStartBehavior.down,
+            onScaleStart: _startScale,
+            onScaleUpdate: _updateScale,
+            onScaleEnd: _endScale,
+            onTapUp: _onTapUp,
+            child: visible
+                ? RepaintBoundary(
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: _GlobePainter(
+                        repaint: _frame,
+                        state: this,
+                        points: points,
+                        colors: colors,
                       ),
-                    )
-                  : const SizedBox.expand(),
-            ),
+                    ),
+                  )
+                : const SizedBox.expand(),
           );
         }
 
