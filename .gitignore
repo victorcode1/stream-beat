@@ -95,3 +95,7 @@ scrip.sh
 
 # Kotlin compiler session cache
 /android/.kotlin/
+
+# Archivos locales: compilaciones, evidencias y la web, que vive en su propio repo.
+/output/
+/victorcode1.github.io/
