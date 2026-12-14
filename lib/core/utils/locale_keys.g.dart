@@ -406,4 +406,5 @@ abstract class LocaleKeys {
   static const search_filter_albums = 'search_filter_albums';
   static const search_filter_artists = 'search_filter_artists';
   static const search_filter_playlists = 'search_filter_playlists';
+  static const radio_globe_hint = 'radio_globe_hint';
 }
