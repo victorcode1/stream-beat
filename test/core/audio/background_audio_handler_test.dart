@@ -91,6 +91,22 @@ class QueueTestPlayer extends TestPlayer {
     index = index! - (end - start);
   }
 
+  final seeks = <(Duration?, int?)>[];
+  bool testPlaying = true;
+  ja.ProcessingState? testState;
+
+  @override
+  bool get playing => testPlaying;
+  @override
+  ja.ProcessingState get processingState => testState ?? super.processingState;
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    seeks.add((position, index));
+  }
+
+  @override
+  Future<void> pause() async => testPlaying = false;
+
   /// El reproductor nativo termina la pista actual y pasa a la siguiente.
   void advance() {
     index = index! + 1;
@@ -372,6 +388,90 @@ void main() {
       expect(refreshed, isNotEmpty);
       expect(refreshed.toSet(), {'b'});
       expect(player.loaded.last, 'b');
+      await handler.dispose();
+      await player.positions.close();
+    });
+    test('a track that ends without notice syncs to the queued one', () async {
+      final player = QueueTestPlayer()..testState = ja.ProcessingState.ready;
+      final handler = FlowAudioHandler(
+        audioPlayer: player,
+        silentEndGrace: const Duration(milliseconds: 40),
+      );
+      handler.setSmoothTransitions(false);
+      handler.prepareNextTrack = (id) async => id == 'a' ? track('b') : null;
+      await handler.playUrl(
+        url: 'https://example.com/a-0.mp3',
+        id: 'a',
+        title: 'A',
+        artist: 'Artist',
+      );
+      await pumpEventQueue();
+
+      // iOS ya suena la siguiente, pero la pista vieja sigue en su final.
+      player.positions.add(const Duration(seconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      player.positions.add(const Duration(seconds: 10));
+      await pumpEventQueue();
+
+      expect(player.seeks, hasLength(1));
+      expect(player.seeks.single.$2, 1);
+      await handler.dispose();
+      await player.positions.close();
+    });
+
+    test('a last track that ends without notice completes', () async {
+      final player = QueueTestPlayer()..testState = ja.ProcessingState.ready;
+      final handler = FlowAudioHandler(
+        audioPlayer: player,
+        silentEndGrace: const Duration(milliseconds: 40),
+      );
+      handler.setSmoothTransitions(false);
+      var completed = 0;
+      handler.onTrackComplete = () async => completed++;
+      await handler.playUrl(
+        url: 'https://example.com/a-0.mp3',
+        id: 'a',
+        title: 'A',
+        artist: 'Artist',
+      );
+      await pumpEventQueue();
+
+      player.positions.add(const Duration(seconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      player.positions.add(const Duration(seconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(player.seeks, isEmpty);
+      expect(completed, 1);
+      await handler.dispose();
+      await player.positions.close();
+    });
+
+    test('a paused track at its end is left alone', () async {
+      final player = QueueTestPlayer()
+        ..testPlaying = false
+        ..testState = ja.ProcessingState.ready;
+      final handler = FlowAudioHandler(
+        audioPlayer: player,
+        silentEndGrace: const Duration(milliseconds: 40),
+      );
+      var completed = 0;
+      handler.onTrackComplete = () async => completed++;
+      await handler.playUrl(
+        url: 'https://example.com/a-0.mp3',
+        id: 'a',
+        title: 'A',
+        artist: 'Artist',
+      );
+      await pumpEventQueue();
+
+      player.positions.add(const Duration(seconds: 10));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      player.positions.add(const Duration(seconds: 10));
+      await pumpEventQueue();
+
+      expect(player.seeks, isEmpty);
+      expect(completed, 0);
       await handler.dispose();
       await player.positions.close();
     });

@@ -100,6 +100,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   FlowAudioHandler({
     ja.AudioPlayer? audioPlayer,
     this.stallTimeout = const Duration(seconds: 10),
+    this.silentEndGrace = const Duration(milliseconds: 1500),
     Duration stallCheckInterval = const Duration(seconds: 1),
   }) : _stallCheckInterval = stallCheckInterval,
        _player =
@@ -152,14 +153,16 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     return _player.setVolume(_userVolume * _fadeLevel);
   }
 
-  /// Revisa cada segundo que ningun fundido cortado deje la pista muda.
+  /// Revisa cada segundo que ningun fundido cortado deje la pista muda y que
+  /// ninguna pista se quede en su final sin avisar.
   Timer? _volumeGuard;
 
   void _startVolumeGuard() {
-    _volumeGuard ??= Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _restoreSilentVolume(),
-    );
+    _volumeGuard ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      _restoreSilentVolume();
+      // La posicion deja de emitirse cuando se queda quieta en el final.
+      _checkSilentEnd(_player.position);
+    });
   }
 
   void _stopVolumeGuard() {
@@ -259,6 +262,9 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
 
   /// Tiempo que una pista de red puede pasar cargando antes de reintentar.
   final Duration stallTimeout;
+
+  /// Tiempo que una pista puede quedarse en su final sin que iOS avise.
+  final Duration silentEndGrace;
   final Duration _stallCheckInterval;
 
   /// Reintentos por pista antes de avisar del error.
@@ -604,7 +610,73 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     _broadcastPlaybackState();
   }
 
+  /// Desde cuando la pista actual esta en su final sin que el reproductor
+  /// nativo haya avisado que termino.
+  DateTime? _silentEndSince;
+
+  /// Pista (fuente e indice) que ya se intento sincronizar tras un final
+  /// silencioso; un segundo intento la da por terminada.
+  (int, int)? _silentEndSynced;
+
+  /// iOS a veces no avisa que una pista termino.
+  ///
+  /// Con las pistas de YouTube el audio acaba unos segundos antes de la
+  /// duracion que anuncia el archivo. AVQueuePlayer pasa sin cortes a la
+  /// siguiente pero nunca da la anterior por terminada: el indice no cambia,
+  /// la interfaz se queda en el final de la cancion vieja y, al acabar la
+  /// nueva, ya nada avisa para seguir. Si la pista sigue "sonando" en su
+  /// final mas de [silentEndGrace], se mueve el reproductor a la siguiente
+  /// (que ya suena desde hace al menos ese tiempo) o se da por terminada.
+  void _checkSilentEnd(Duration position) {
+    // Vale la duracion del catalogo: con estas pistas AVPlayer a veces no la
+    // conoce o anuncia el doble de la real.
+    final duration = _hasTrustedDuration ? _duration : _player.duration;
+    final index = _player.currentIndex;
+    final atEnd =
+        duration != null &&
+        duration > Duration.zero &&
+        position >= duration - const Duration(milliseconds: 250);
+    if (!atEnd ||
+        index == null ||
+        _repeatCurrent ||
+        _reloading ||
+        _completionHandled ||
+        !_player.playing ||
+        _player.processingState != ja.ProcessingState.ready) {
+      _silentEndSince = null;
+      return;
+    }
+    final now = DateTime.now();
+    if (_silentEndSince == null) {
+      debugPrint(
+        'Track $_currentId reached its end ($position of $duration, '
+        'native ${_player.duration}); waiting for the player',
+      );
+    }
+    final waited = now.difference(_silentEndSince ??= now);
+    if (waited < silentEndGrace) return;
+    _silentEndSince = null;
+
+    final key = (_sourceGeneration, index);
+    final next = index + 1;
+    if (_silentEndSynced != key && next < _player.sequence.length) {
+      _silentEndSynced = key;
+      debugPrint('Track $_currentId ended without notice; syncing to $next');
+      unawaited(
+        _player.seek(waited, index: next).catchError((Object error) {
+          debugPrint('Could not sync to the next track: $error');
+        }),
+      );
+      return;
+    }
+    debugPrint('Track $_currentId ended without notice; completing it');
+    _cancelStallWatch();
+    _completionHandled = true;
+    unawaited(_handleCompletion());
+  }
+
   void _onPosition(Duration position) {
+    _checkSilentEnd(position);
     // Con la siguiente pista encolada el paso es continuo; el fundido solo se
     // usa cuando el cambio depende de Dart.
     if (_queuedNextId != null || _repeatCurrent) {
