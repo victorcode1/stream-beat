@@ -25,6 +25,7 @@ import 'package:flow_music/shared/widgets/particle_sphere.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -616,6 +617,13 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     await _playStation(station);
   }
 
+  /// Tocar una emisora abre su pantalla; si no es la que suena, la empieza.
+  void _openStation(RadioStation station) {
+    if (!station.isPlayable) return;
+    unawaited(_selectStation(station));
+    context.push('/radio-player');
+  }
+
   Future<void> _playStation(RadioStation station) async {
     if (!station.isPlayable || _isLoadingPlayback) return;
 
@@ -826,6 +834,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
               playerState: _playerState,
               isLoadingPlayback: _isLoadingPlayback,
               onStationTap: _selectStation,
+              onStationOpen: _openStation,
               onFavoriteToggle: (station) async {
                 final added = await favoritesController.toggle(station);
                 if (!context.mounted) return;
@@ -1490,6 +1499,7 @@ class _StationsSheet extends StatefulWidget {
     required this.playerState,
     required this.isLoadingPlayback,
     required this.onStationTap,
+    required this.onStationOpen,
     required this.onFavoriteToggle,
     required this.onAddToPlaylist,
     required this.onCountrySelected,
@@ -1513,6 +1523,9 @@ class _StationsSheet extends StatefulWidget {
   final PlayerState playerState;
   final bool isLoadingPlayback;
   final ValueChanged<RadioStation> onStationTap;
+
+  /// Abre la pantalla de la emisora (tocar la fila o la tarjeta).
+  final ValueChanged<RadioStation> onStationOpen;
   final ValueChanged<RadioStation> onFavoriteToggle;
   final ValueChanged<RadioStation> onAddToPlaylist;
   final ValueChanged<RadioCountry> onCountrySelected;
@@ -1608,6 +1621,8 @@ class _StationsSheetState extends State<_StationsSheet> {
                                   widget.playingStationUuid,
                           onTap: () =>
                               widget.onStationTap(widget.activeStation!),
+                          onOpen: () =>
+                              widget.onStationOpen(widget.activeStation!),
                         ),
                       ],
                       const SizedBox(height: 14),
@@ -1648,6 +1663,7 @@ class _StationsSheetState extends State<_StationsSheet> {
                           stations: widget.stations,
                           favoriteStations: widget.favoriteStations,
                           onStationTap: widget.onStationTap,
+                          onStationOpen: widget.onStationOpen,
                         ),
                       ],
                       if (widget.isLoading) ...[
@@ -1701,6 +1717,7 @@ class _StationsSheetState extends State<_StationsSheet> {
                                 widget.playingStationUuid,
                         isFavorite: _isFavorite(station),
                         onTap: () => widget.onStationTap(station),
+                        onOpen: () => widget.onStationOpen(station),
                         onFavoriteToggle: () =>
                             widget.onFavoriteToggle(station),
                         onAddToPlaylist: () => widget.onAddToPlaylist(station),
@@ -1967,12 +1984,14 @@ class _NowPlayingStationCard extends StatelessWidget {
     required this.isPlaying,
     required this.isLoading,
     required this.onTap,
+    required this.onOpen,
   });
 
   final RadioStation station;
   final bool isPlaying;
   final bool isLoading;
   final VoidCallback onTap;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1984,7 +2003,7 @@ class _NowPlayingStationCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
+        onTap: onOpen,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -2068,11 +2087,15 @@ class _DiscoverySections extends StatelessWidget {
     required this.stations,
     required this.favoriteStations,
     required this.onStationTap,
+    required this.onStationOpen,
   });
 
   final List<RadioStation> stations;
   final List<RadioStation> favoriteStations;
   final ValueChanged<RadioStation> onStationTap;
+
+  /// Abre la pantalla de la emisora (tocar la fila o la tarjeta).
+  final ValueChanged<RadioStation> onStationOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -2101,6 +2124,7 @@ class _DiscoverySections extends StatelessWidget {
             title: sections[i].$1,
             stations: sections[i].$2,
             onStationTap: onStationTap,
+            onStationOpen: onStationOpen,
           ),
         ],
       ],
@@ -2113,11 +2137,15 @@ class _DiscoveryStationRail extends StatelessWidget {
     required this.title,
     required this.stations,
     required this.onStationTap,
+    required this.onStationOpen,
   });
 
   final String title;
   final List<RadioStation> stations;
   final ValueChanged<RadioStation> onStationTap;
+
+  /// Abre la pantalla de la emisora (tocar la fila o la tarjeta).
+  final ValueChanged<RadioStation> onStationOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -2157,7 +2185,7 @@ class _DiscoveryStationRail extends StatelessWidget {
               final station = stations[index];
               return _DiscoveryStationCard(
                 station: station,
-                onTap: () => onStationTap(station),
+                onTap: () => onStationOpen(station),
               );
             },
           ),
@@ -2248,6 +2276,7 @@ class _MapStationTile extends StatelessWidget {
     required this.isLoading,
     required this.isFavorite,
     required this.onTap,
+    required this.onOpen,
     required this.onFavoriteToggle,
     required this.onAddToPlaylist,
   });
@@ -2258,6 +2287,7 @@ class _MapStationTile extends StatelessWidget {
   final bool isLoading;
   final bool isFavorite;
   final VoidCallback onTap;
+  final VoidCallback onOpen;
   final VoidCallback onFavoriteToggle;
   final VoidCallback onAddToPlaylist;
 
@@ -2273,7 +2303,7 @@ class _MapStationTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
+        onTap: onOpen,
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
