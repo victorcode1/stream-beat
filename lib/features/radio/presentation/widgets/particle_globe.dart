@@ -5,6 +5,7 @@ import 'package:flow_music/features/radio/data/models/radio_country.dart';
 import 'package:flow_music/features/radio/presentation/widgets/particle_globe_geometry.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_country_marker_layer.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,8 @@ const _mapAsset = 'assets/maps/ne_110m_admin_0_countries.geojson';
 /// Se calcula una sola vez por sesion: repartir y clasificar los puntos
 /// cuesta unos milisegundos y se hace en otro isolate.
 Future<GlobePoints>? _globePoints;
+
+Future<GlobePoints> loadGlobePoints() => _globePoints ??= _loadGlobePoints();
 
 Future<GlobePoints> _loadGlobePoints() async {
   final geoJson = await rootBundle.loadString(_mapAsset);
@@ -48,7 +51,7 @@ class _ParticleGlobeState extends State<ParticleGlobe>
 
   late final Ticker _ticker = createTicker(_onTick);
   final _frame = ValueNotifier<int>(0);
-  late final Future<GlobePoints> _points = _globePoints ??= _loadGlobePoints();
+  late final Future<GlobePoints> _points = loadGlobePoints();
 
   double _centerLat = 0.2;
   double _centerLon = 0;
@@ -61,6 +64,14 @@ class _ParticleGlobeState extends State<ParticleGlobe>
   static const _idleFrame = 1 / 30;
   bool _dragging = false;
   bool _animate = true;
+
+  final _overlay = OverlayPortalController();
+  double _zoom = 1;
+  double _startZoom = 1;
+  double _baseRadius = 0;
+  final _touches = <int, Offset>{};
+  Offset _lastFocus = Offset.zero;
+  Offset _centerOffset = Offset.zero;
 
   /// Vuelo hacia un pais: desde/hasta y progreso (0..1).
   ({double fromLat, double fromLon, double toLat, double toLon})? _flight;
@@ -134,7 +145,7 @@ class _ParticleGlobeState extends State<ParticleGlobe>
       _centerLat = ui.lerpDouble(flight.fromLat, flight.toLat, t)!;
       _centerLon = ui.lerpDouble(flight.fromLon, flight.toLon, t)!;
       if (_flightT >= 1) _flight = null;
-    } else if (!_dragging) {
+    } else if (!_dragging && !_overlay.isShowing) {
       _centerLon += _drift * dt;
     }
     _sincePaint += dt;
@@ -144,11 +155,72 @@ class _ParticleGlobeState extends State<ParticleGlobe>
     _frame.value++;
   }
 
-  void _onPanUpdate(DragUpdateDetails details, double radius) {
+  void _pointerDown(PointerDownEvent event) {
+    _touches[event.pointer] = event.position;
+    // El reconocedor espera a que se supere el umbral antes de iniciar la escala.
+    if (_touches.length == 2) {
+      _lastFocus = (_touches.values.first + _touches.values.last) / 2;
+    }
+  }
+
+  void _startScale(ScaleStartDetails details) {
+    _dragging = true;
     _flight = null;
-    _centerLon -= details.delta.dx / radius;
-    _centerLat = _clampTilt(_centerLat + details.delta.dy / radius);
+    _startZoom = _zoom;
+    if (details.pointerCount != 2) _lastFocus = details.focalPoint;
+  }
+
+  void _updateScale(ScaleUpdateDetails details) {
+    final box = context.findRenderObject()! as RenderBox;
+    if (box.size.isEmpty) return;
+    final focus = details.focalPoint;
+    if (details.pointerCount >= 2) {
+      final next = (_startZoom * details.scale).clamp(1.0, 8.0);
+      final screen = MediaQuery.sizeOf(context);
+      final middle = screen.center(Offset.zero);
+      if (!_overlay.isShowing) {
+        if (next <= 1.02) return;
+        _baseRadius = box.size.shortestSide * 0.46;
+        _centerOffset =
+            box.localToGlobal(box.size.center(Offset.zero)) - middle;
+        setState(_overlay.show);
+      }
+      // Conserva bajo los dedos el punto que se está ampliando.
+      final previousFocus = _lastFocus;
+      _lastFocus = focus;
+      final center =
+          focus + (middle + _centerOffset - previousFocus) * (next / _zoom);
+      _centerOffset =
+          Offset(
+            center.dx.clamp(0.0, screen.width),
+            center.dy.clamp(0.0, screen.height),
+          ) -
+          middle;
+      _zoom = next;
+    } else {
+      final radius = _overlay.isShowing
+          ? _baseRadius * _zoom
+          : box.size.shortestSide * 0.46;
+      final delta = details.focalPointDelta;
+      _centerLon -= delta.dx / radius;
+      _centerLat = _clampTilt(_centerLat + delta.dy / radius);
+    }
     _frame.value++;
+  }
+
+  void _endScale(ScaleEndDetails details) {
+    _dragging = false;
+    if (_zoom <= 1.02) _closeZoom();
+  }
+
+  void _closeZoom() {
+    if (!_overlay.isShowing) return;
+    setState(() {
+      _overlay.hide();
+      _zoom = 1;
+      _dragging = false;
+      _hits = const [];
+    });
   }
 
   void _onTapUp(TapUpDetails details) {
@@ -163,6 +235,7 @@ class _ParticleGlobeState extends State<ParticleGlobe>
     }
     if (best == null) return;
     HapticFeedback.selectionClick();
+    _closeZoom();
     _flyTo(best.country);
     widget.onCountrySelected(best.country);
   }
@@ -182,33 +255,68 @@ class _ParticleGlobeState extends State<ParticleGlobe>
       builder: (context, snapshot) {
         final points = snapshot.data;
         if (points == null) return const SizedBox.expand();
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final radius =
-                math.min(constraints.maxWidth, constraints.maxHeight) * 0.46;
-            return Semantics(
-              label: widget.currentCountry?.name,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanStart: (_) => _dragging = true,
-                onPanUpdate: (details) => _onPanUpdate(details, radius),
-                onPanEnd: (_) => _dragging = false,
-                onPanCancel: () => _dragging = false,
-                onTapUp: _onTapUp,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: _GlobePainter(
-                      repaint: _frame,
-                      state: this,
-                      points: points,
-                      colors: colors,
+        final expanded = _overlay.isShowing;
+        Widget surface({required bool visible}) {
+          return Listener(
+            onPointerDown: _pointerDown,
+            onPointerMove: (event) => _touches[event.pointer] = event.position,
+            onPointerUp: (event) => _touches.remove(event.pointer),
+            onPointerCancel: (event) => _touches.remove(event.pointer),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              dragStartBehavior: DragStartBehavior.down,
+              onScaleStart: _startScale,
+              onScaleUpdate: _updateScale,
+              onScaleEnd: _endScale,
+              onTapUp: _onTapUp,
+              child: visible
+                  ? RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: _GlobePainter(
+                          repaint: _frame,
+                          state: this,
+                          points: points,
+                          colors: colors,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.expand(),
+            ),
+          );
+        }
+
+        // El detector original sigue recibiendo los dedos del primer gesto.
+        return PopScope(
+          canPop: !expanded,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) _closeZoom();
+          },
+          child: OverlayPortal(
+            controller: _overlay,
+            overlayLocation: OverlayChildLocation.rootOverlay,
+            overlayChildBuilder: (context) => Positioned.fill(
+              child: Material(
+                color: colors.surface,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    surface(visible: true),
+                    SafeArea(
+                      child: Align(
+                        alignment: AlignmentDirectional.topStart,
+                        child: CloseButton(onPressed: _closeZoom),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            );
-          },
+            ),
+            child: Semantics(
+              label: widget.currentCountry?.name,
+              child: surface(visible: !expanded),
+            ),
+          ),
         );
       },
     );
@@ -231,8 +339,13 @@ class _GlobePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = math.min(size.width, size.height) * 0.46;
+    final expanded = state._overlay.isShowing;
+    final center =
+        size.center(Offset.zero) +
+        (expanded ? state._centerOffset : Offset.zero);
+    final radius = expanded
+        ? state._baseRadius * state._zoom
+        : size.shortestSide * 0.46;
     final lat = state._centerLat;
     final lon = state._centerLon;
     final time = state._time;
@@ -384,16 +497,19 @@ class _GlobePainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout(),
     );
-    final offset = at - Offset(painter.width / 2, painter.height / 2);
-    if (opacity >= 0.99) {
-      painter.paint(canvas, offset);
-      return;
+    final scale = math.sqrt(state._zoom).clamp(1.0, 1.6);
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.scale(scale);
+    final offset = Offset(-painter.width / 2, -painter.height / 2);
+    if (opacity < 0.99) {
+      canvas.saveLayer(
+        offset & painter.size,
+        Paint()..color = Colors.white.withValues(alpha: opacity),
+      );
     }
-    canvas.saveLayer(
-      offset & painter.size,
-      Paint()..color = Colors.white.withValues(alpha: opacity),
-    );
     painter.paint(canvas, offset);
+    if (opacity < 0.99) canvas.restore();
     canvas.restore();
   }
 

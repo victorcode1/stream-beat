@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flow_music/features/radio/data/models/radio_country.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
 import 'package:flow_music/features/radio/presentation/widgets/country_stations_sheet.dart';
+import 'package:flow_music/features/radio/presentation/widgets/particle_globe.dart';
 import 'package:flow_music/features/radio/presentation/widgets/particle_globe_geometry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,68 @@ void main() {
     );
     expect(opposite.z, closeTo(-1, 1e-9));
   });
+
+  testWidgets(
+    'pinch expands the globe, keeps flags interactive and restores the player',
+    (tester) async {
+      await tester.runAsync(loadGlobePoints);
+      final panama = findRadioCountryByCode('PA')!;
+      RadioCountry? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox.square(
+                dimension: 240,
+                child: ParticleGlobe(
+                  countries: [panama],
+                  currentCountry: panama,
+                  onCountrySelected: (country) => selected = country,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      expect(find.byType(OverlayPortal), findsOneWidget);
+      final center = tester.getCenter(find.byType(ParticleGlobe));
+      Future<void> pinch(double start, double end) async {
+        final left = await tester.startGesture(center - Offset(start, 0));
+        final right = await tester.startGesture(center + Offset(start, 0));
+        for (var step = 1; step <= 5; step++) {
+          final delta = Offset(start + (end - start) * step / 5, 0);
+          await left.moveTo(center - delta);
+          await right.moveTo(center + delta);
+          await tester.pump();
+        }
+        await left.up();
+        await right.up();
+        await tester.pump();
+      }
+
+      await pinch(40, 180);
+      expect(find.byType(CloseButton), findsOneWidget);
+      expect(selected, isNull);
+      await pinch(180, 20);
+      expect(find.byType(CloseButton), findsNothing);
+
+      await pinch(40, 180);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pump();
+      expect(find.byType(CloseButton), findsNothing);
+
+      await pinch(40, 180);
+      const drag = Offset(160, 0);
+      await tester.dragFrom(center, drag);
+      await tester.pump();
+      await tester.tapAt(center + drag);
+      await tester.pump();
+      expect(selected, panama);
+      expect(find.byType(CloseButton), findsNothing);
+    },
+  );
 
   testWidgets('country sheet lists stations and reports the chosen one', (
     tester,
