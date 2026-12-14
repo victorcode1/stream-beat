@@ -130,9 +130,13 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   static const _stationsPerCountry = 30;
   // La lista de emisoras arranca escondida (solo asoma su cabecera): se
   // abre al elegir un pais y se vuelve a esconder al elegir una emisora.
-  static const _sheetInitialChildSize = 0.15;
-  static const _sheetMinChildSize = 0.15;
+  //
+  // Cerrada debe dejar ver entero el titulo y la fila de Paises, Filtros y
+  // Explorar; se mide en pixeles porque la altura de la pantalla cambia.
+  static const _sheetCollapsedHeight = 146.0;
   static const _sheetMaxChildSize = 0.74;
+  double _sheetMinChildSize = 0.18;
+  double get _sheetInitialChildSize => _sheetMinChildSize;
 
   final RadioBrowserRepository _repository = RadioBrowserRepository();
   final CountryCatalogRepository _countryCatalogRepository =
@@ -700,6 +704,13 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
               320.0,
               460.0,
             );
+            if (constraints.maxHeight > 0) {
+              _sheetMinChildSize =
+                  (_sheetCollapsedHeight / constraints.maxHeight).clamp(
+                    0.12,
+                    0.4,
+                  );
+            }
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -1680,32 +1691,37 @@ class _StationsSheetState extends State<_StationsSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (widget.visibleCountries.isNotEmpty) _buildCountryMenu(),
-              FilterChip(
-                avatar: const Icon(Icons.tune_rounded, size: 16),
-                label: Text(LocaleKeys.radio_map_filters.tr()),
-                selected: _showFilters || _hasFilters,
-                showCheckmark: false,
-                onSelected: (_) => setState(() {
-                  _showFilters = !_showFilters;
-                  _showDiscovery = false;
-                }),
-              ),
-              if (showDiscoveryAction)
+          // Una sola fila: con la lista cerrada, una segunda linea quedaba
+          // cortada por la barra de pestañas.
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(
+              spacing: 8,
+              children: [
+                if (widget.visibleCountries.isNotEmpty) _buildCountryMenu(),
                 FilterChip(
-                  label: Text(LocaleKeys.explore_genres.tr()),
-                  selected: _showDiscovery,
+                  avatar: const Icon(Icons.tune_rounded, size: 16),
+                  label: Text(LocaleKeys.radio_map_filters.tr()),
+                  selected: _showFilters || _hasFilters,
                   showCheckmark: false,
-                  onSelected: (value) => setState(() {
-                    _showDiscovery = value;
-                    _showFilters = false;
+                  onSelected: (_) => setState(() {
+                    _showFilters = !_showFilters;
+                    _showDiscovery = false;
                   }),
                 ),
-            ],
+                if (showDiscoveryAction)
+                  FilterChip(
+                    label: Text(LocaleKeys.explore_genres.tr()),
+                    selected: _showDiscovery,
+                    showCheckmark: false,
+                    onSelected: (value) => setState(() {
+                      _showDiscovery = value;
+                      _showFilters = false;
+                    }),
+                  ),
+              ],
+            ),
           ),
           if (_showFilters) ...[
             _QuickFiltersBar(
