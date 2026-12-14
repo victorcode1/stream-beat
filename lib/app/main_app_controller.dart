@@ -182,7 +182,12 @@ class MainAppController {
       track = await notifier.playNext();
     }
     if (track?.suggestion.videoId != id) track = null;
-    if (flowAudioHandler.mediaItem.value?.id != id) return;
+    final playingId = flowAudioHandler.mediaItem.value?.id;
+    debugPrint(
+      'Auto-advanced to $id: queue index $index, '
+      'track ${track != null}, playing $playingId',
+    );
+    if (playingId != id) return;
     ref.read(songController).adoptNativeAdvance(id: id, track: track);
   }
 
@@ -204,10 +209,27 @@ class MainAppController {
         !ref.read(autoplayQueueControllerProvider).isCollection) {
       return;
     }
+    if (completedMode == PlaybackMode.audio) {
+      _alignQueueWithFinished(flowAudioHandler.mediaItem.value?.id);
+    }
     final next = await ref
         .read(autoplayQueueControllerProvider.notifier)
         .playNext();
+    debugPrint('Track complete: next ${next?.suggestion.videoId}');
     await _playQueueTrack(next, mode: completedMode);
+  }
+
+  /// Si la app no adopto la pista que el reproductor paso solo, la cola
+  /// seguia en la anterior y al terminar se repetia la que acababa de sonar.
+  void _alignQueueWithFinished(String? finishedId) {
+    final queue = ref.read(autoplayQueueControllerProvider);
+    if (finishedId == null || queue.current?.videoId == finishedId) return;
+    final index = queue.upcoming.indexWhere(
+      (song) => song.videoId == finishedId,
+    );
+    if (index < 0) return;
+    debugPrint('Queue was behind the player; moving it to $finishedId');
+    ref.read(autoplayQueueControllerProvider.notifier).playUpcomingAt(index);
   }
 
   Future<void> handleSkipToNext() async {
@@ -229,6 +251,7 @@ class MainAppController {
   }
 
   void handleAppLifecycleState(AppLifecycleState state) {
+    debugPrint('App lifecycle: ${state.name}');
     unawaited(
       flowAudioHandler.setAppInBackground(state != AppLifecycleState.resumed),
     );

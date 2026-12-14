@@ -1,6 +1,8 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/app/app.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
+import 'package:flow_music/core/diagnostics/playback_log_stub.dart'
+    if (dart.library.io) 'package:flow_music/core/diagnostics/playback_log_io.dart';
 import 'package:flow_music/core/utils/tv_mode.dart';
 import 'package:flow_music/features/autoplay/data/audio_cache_stub.dart'
     if (dart.library.io) 'package:flow_music/features/autoplay/data/audio_cache_io.dart';
@@ -23,6 +25,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await startPlaybackLog();
   await EasyLocalization.ensureInitialized();
   await detectTvDevice();
   await initializeDateFormatting();

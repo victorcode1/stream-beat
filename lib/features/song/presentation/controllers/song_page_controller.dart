@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
+import 'package:flutter/foundation.dart';
 
 class SongPageArgs {
   const SongPageArgs({
@@ -73,6 +74,10 @@ class SongPageController {
       return;
     }
 
+    debugPrint(
+      'Song view loads $id ($requestedMode); playing $playingId '
+      '($processingState), current ${controller.currentVideoId}',
+    );
     switch (requestedMode) {
       case PlaybackMode.audio:
         controller.playAudio(id: id, knownDuration: initialDuration);

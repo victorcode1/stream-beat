@@ -506,6 +506,10 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   void _onCurrentIndex(int? index) {
     if (index == null) return;
     final sequence = _player.sequence;
+    debugPrint(
+      'Native index $index of ${sequence.length}, current $_currentId, '
+      'queued $_queuedNextId',
+    );
     if (index < 0 || index >= sequence.length) return;
     final item = sequence[index].tag;
     if (item is! MediaItem || item.id == _currentId) return;
@@ -566,6 +570,14 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void _onPlayerState(ja.PlayerState state) {
+    final processing = state.processingState;
+    if (processing != _lastProcessingState) {
+      _lastProcessingState = processing;
+      debugPrint(
+        'Player ${processing.name} (playing ${state.playing}) '
+        'for $_currentId',
+      );
+    }
     if (state.processingState == ja.ProcessingState.ready) {
       _currentStarted = true;
     }
@@ -576,6 +588,8 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       unawaited(_handleCompletion());
     }
   }
+
+  ja.ProcessingState? _lastProcessingState;
 
   void _onDuration(Duration? duration) {
     if (duration == null || duration <= Duration.zero) return;
@@ -728,6 +742,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
 
   Future<void> _completeAndAdvance() async {
     final generation = _sourceGeneration;
+    debugPrint('Track $_currentId completed with nothing queued natively');
     // Queda en pausa al final: si el autoplay no sigue, la interfaz muestra la
     // pista terminada; si sigue, la nueva carga la reemplaza.
     await _player.pause();

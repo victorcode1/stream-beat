@@ -557,6 +557,7 @@ class SongController extends ChangeNotifier {
   /// Piped / youtube_explode_dart resolution step. Used by the autoplay queue
   /// when advancing to the next prefetched track.
   Future<void> playPrefetched(ResolvedAudio resolved) {
+    debugPrint('playPrefetched ${resolved.videoId}');
     final generation = _beginPlaybackRequest();
     return withBackgroundTime(() => _playPrefetched(resolved, generation));
   }
@@ -671,6 +672,7 @@ class SongController extends ChangeNotifier {
   }
 
   Future<void> playAudio({required String id, Duration? knownDuration}) {
+    debugPrint('playAudio $id');
     final generation = _beginPlaybackRequest();
     // Pedir tiempo antes de detener el audio: el usuario puede bloquear el
     // telefono mientras aun se resuelve el enlace de la cancion seleccionada.
@@ -816,6 +818,7 @@ class SongController extends ChangeNotifier {
   }
 
   Future<void> playVideo({required String id}) async {
+    debugPrint('playVideo $id');
     final generation = _beginPlaybackRequest();
     try {
       _isLoading = true;
