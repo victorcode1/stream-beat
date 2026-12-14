@@ -131,12 +131,12 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   // La lista de emisoras arranca escondida (solo asoma su cabecera): se
   // abre al elegir un pais y se vuelve a esconder al elegir una emisora.
   //
-  // Cerrada debe dejar ver entero el titulo y la fila de Paises, Filtros y
-  // Explorar; se mide en pixeles porque la altura de la pantalla cambia.
-  static const _sheetCollapsedHeight = 146.0;
+  // En movil la lista esta abierta o cerrada, nunca a medias: cerrada se
+  // convierte en una capsula flotante (_StationsDock) sobre las pestañas.
+  static const _sheetInitialChildSize = 0.0;
+  static const _sheetMinChildSize = 0.0;
+  static const _sheetCountrySize = 0.56;
   static const _sheetMaxChildSize = 0.74;
-  double _sheetMinChildSize = 0.18;
-  double get _sheetInitialChildSize => _sheetMinChildSize;
 
   final RadioBrowserRepository _repository = RadioBrowserRepository();
   final CountryCatalogRepository _countryCatalogRepository =
@@ -704,13 +704,6 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
               320.0,
               460.0,
             );
-            if (constraints.maxHeight > 0) {
-              _sheetMinChildSize =
-                  (_sheetCollapsedHeight / constraints.maxHeight).clamp(
-                    0.12,
-                    0.4,
-                  );
-            }
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -802,6 +795,20 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                     ),
                   ),
                 ),
+                if (!sideBySide)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 12,
+                    child: _StationsDock(
+                      sheetController: _sheetController,
+                      title: _sheetTitle,
+                      country: _selectedCountry,
+                      stationCount: _stationsForSheet.length,
+                      isLoading: _isLoadingStations,
+                      onOpen: () => _showStations(_sheetCountrySize),
+                    ),
+                  ),
               ],
             );
           },
@@ -925,20 +932,22 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     }
   }
 
+  /// Abre la lista de emisoras en movil hasta [size] si estaba mas baja.
+  void _showStations(double size) {
+    if (!_sheetController.isAttached || _sheetController.size >= size) return;
+    unawaited(
+      _sheetController.animateTo(
+        size,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
   void _openCountry(RadioCountry country) {
     _mapDebounce?.cancel();
     setState(() => _desktopPanelExpanded = true);
-    const countrySheetSize = 0.56;
-    if (_sheetController.isAttached &&
-        _sheetController.size < countrySheetSize) {
-      unawaited(
-        _sheetController.animateTo(
-          countrySheetSize,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-        ),
-      );
-    }
+    _showStations(_sheetCountrySize);
     unawaited(
       _selectCountry(country, moveMap: false, keepVisibleCountries: true),
     );
@@ -971,6 +980,118 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   String get _sheetTitle {
     final selected = _selectedCountry;
     return selected?.name ?? LocaleKeys.radio_map_available.tr();
+  }
+}
+
+/// La lista de emisoras cerrada: una capsula flotante con el pais y cuantas
+/// emisoras tiene. Tocarla o deslizarla hacia arriba abre la lista.
+class _StationsDock extends StatelessWidget {
+  const _StationsDock({
+    required this.sheetController,
+    required this.title,
+    required this.country,
+    required this.stationCount,
+    required this.isLoading,
+    required this.onOpen,
+  });
+
+  final DraggableScrollableController sheetController;
+  final String title;
+  final RadioCountry? country;
+  final int stationCount;
+  final bool isLoading;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final subtitle = isLoading
+        ? LocaleKeys.radio_map_loading.tr()
+        : LocaleKeys.stations_count.tr(args: ['$stationCount']);
+    final flag = country == null ? null : radioCountryFlag(country!.code);
+
+    final dock = Material(
+      color: colors.surfaceContainerHigh.withValues(alpha: 0.94),
+      shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if ((details.primaryVelocity ?? 0) < -120) onOpen();
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: colors.primary.withValues(alpha: 0.16),
+                  child: flag == null
+                      ? Icon(Icons.public_rounded, color: colors.primary)
+                      : Text(flag, style: const TextStyle(fontSize: 22)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: onOpen,
+                  icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                  label: Text(LocaleKeys.radio_map_show_stations.tr()),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Se aparta mientras la lista esta abierta.
+    return ListenableBuilder(
+      listenable: sheetController,
+      builder: (context, child) {
+        final size = sheetController.isAttached ? sheetController.size : 0.0;
+        final hidden = size > 0.02;
+        return IgnorePointer(
+          ignoring: hidden,
+          child: AnimatedSlide(
+            offset: hidden ? const Offset(0, 0.6) : Offset.zero,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity: hidden ? 0 : 1,
+              duration: const Duration(milliseconds: 180),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: dock,
+    );
   }
 }
 

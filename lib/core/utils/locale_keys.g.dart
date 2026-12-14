@@ -200,6 +200,7 @@ abstract class LocaleKeys {
   static const radio_map_choose_country = 'radio_map_choose_country';
   static const radio_map_all_countries = 'radio_map_all_countries';
   static const radio_map_filters = 'radio_map_filters';
+  static const radio_map_show_stations = 'radio_map_show_stations';
   static const radio_map_expand_stations = 'radio_map_expand_stations';
   static const radio_map_collapse_stations = 'radio_map_collapse_stations';
   static const theme_mode = 'theme_mode';
