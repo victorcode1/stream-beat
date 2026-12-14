@@ -146,3 +146,33 @@ List<_Ring> _landRings(String geoJson) {
   }
   return rings;
 }
+
+/// Punto de la Tierra donde el sol esta justo encima en [utc], en grados.
+/// Aproximacion con la declinacion y la ecuacion del tiempo: error de menos
+/// de un grado, suficiente para dibujar el dia y la noche.
+({double latitude, double longitude}) subsolarPoint(DateTime utc) {
+  final time = utc.toUtc();
+  final dayOfYear = time.difference(DateTime.utc(time.year)).inMinutes / 1440;
+  final declination = -23.44 * math.cos(2 * math.pi / 365 * (dayOfYear + 10));
+  final b = 2 * math.pi * (dayOfYear - 81) / 364;
+  final equationOfTime =
+      9.87 * math.sin(2 * b) - 7.53 * math.cos(b) - 1.5 * math.sin(b);
+  final hours = time.hour + time.minute / 60 + time.second / 3600;
+  var longitude = -15 * (hours - 12 + equationOfTime / 60);
+  longitude = (longitude + 180) % 360 - 180;
+  return (latitude: declination, longitude: longitude);
+}
+
+/// Cuanto le da el sol a un punto: 1 con el sol en el cenit, 0 en el
+/// terminador y negativo de noche. [sun] en grados.
+double sunlightAt({
+  required double cosLat,
+  required double sinLat,
+  required double longitude,
+  required ({double latitude, double longitude}) sun,
+}) {
+  final sunLat = sun.latitude * math.pi / 180;
+  final sunLon = sun.longitude * math.pi / 180;
+  return cosLat * math.cos(sunLat) * math.cos(longitude - sunLon) +
+      sinLat * math.sin(sunLat);
+}

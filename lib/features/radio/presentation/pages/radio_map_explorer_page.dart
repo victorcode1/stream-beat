@@ -18,6 +18,7 @@ import 'package:flow_music/features/radio/data/repositories/radio_browser_reposi
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
 import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
+import 'package:flow_music/features/radio/presentation/widgets/particle_globe.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
 import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/shared/widgets/particle_sphere.dart';
@@ -160,6 +161,10 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   bool _isMapReady = false;
   String? _errorMessage;
   RadioCountry? _selectedCountry;
+
+  /// A donde mira el planeta de particulas: sigue a la camara del mapa, que
+  /// queda oculto y solo decide que paises cargar.
+  GlobePoint? _globeFocus;
 
   /// El usuario movio el mapa o eligio un pais: solo entonces tiene sentido
   /// el boton «Volver al mundo», que se oculta solo al volver.
@@ -331,6 +336,9 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   }
 
   void _onPositionChanged(MapCamera camera, bool hasGesture) {
+    final center = camera.center;
+    final focus = (latitude: center.latitude, longitude: center.longitude);
+    if (focus != _globeFocus && mounted) setState(() => _globeFocus = focus);
     if (hasGesture && !_awayFromWorld) setState(() => _awayFromWorld = true);
     if (_searchController.text.trim().isNotEmpty) return;
 
@@ -854,13 +862,33 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                     delay: ref.read(particleSphereEnabledProvider)
                         ? const Duration(milliseconds: 650)
                         : Duration.zero,
-                    child: _GlobeMap(
-                      mapController: _mapController,
-                      markers: _buildMarkers(),
-                      onCountrySelected: _openCountry,
-                      initialZoom: initialZoom,
-                      onMapReady: () => _onMapReady(locationZoom),
-                      onPositionChanged: _onPositionChanged,
+                    child: Stack(
+                      children: [
+                        // El mapa no se ve: es la camara que decide que
+                        // paises cargar.
+                        Positioned.fill(
+                          child: Offstage(
+                            child: _GlobeMap(
+                              mapController: _mapController,
+                              markers: const [],
+                              onCountrySelected: _openCountry,
+                              initialZoom: initialZoom,
+                              onMapReady: () => _onMapReady(locationZoom),
+                              onPositionChanged: _onPositionChanged,
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: ParticleGlobe(
+                            countries: _globeCountries,
+                            currentCountry: _selectedCountry,
+                            focus: _globeFocus,
+                            autoRotate: false,
+                            onCountrySelected: _openCountry,
+                            onViewChanged: _onGlobeMoved,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -912,47 +940,27 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     return _countryStationCache[selected.code] ?? _stations;
   }
 
+  /// Banderas del planeta: los paises conocidos y los que ya tienen
+  /// emisoras cargadas.
+  List<RadioCountry> get _globeCountries => {
+    for (final country in [...radioCountries, ..._markerCountries])
+      country.code: country,
+  }.values.toList(growable: false);
+
+  /// Al soltar el planeta, la camara oculta se mueve alli y carga los paises
+  /// de alrededor.
+  void _onGlobeMoved(GlobePoint view) {
+    if (!_isMapReady) return;
+    if (!_awayFromWorld) setState(() => _awayFromWorld = true);
+    _mapController.move(
+      LatLng(view.latitude.clamp(-80.0, 80.0), view.longitude),
+      _mapController.camera.zoom,
+    );
+  }
+
   String get _sheetTitle {
     final selected = _selectedCountry;
     return selected?.name ?? LocaleKeys.radio_map_available.tr();
-  }
-
-  List<RadioCountryPin> _buildMarkers() {
-    return _markerCountries
-        .map((country) {
-          final stations =
-              _countryStationCache[country.code] ??
-              _stations
-                  .where((station) => station.countryCode == country.code)
-                  .toList(growable: false);
-          final count = stations.length;
-          if (count == 0) return null;
-
-          return RadioCountryPin(
-            point: _markerPoint(country, stations),
-            country: country,
-            stationCount: count,
-            selected: _selectedCountry?.code == country.code,
-          );
-        })
-        .whereType<RadioCountryPin>()
-        .toList(growable: false);
-  }
-
-  LatLng _markerPoint(RadioCountry country, List<RadioStation> stations) {
-    RadioStation? geoStation;
-    for (final station in stations) {
-      if (station.hasGeoPoint) {
-        geoStation = station;
-        break;
-      }
-    }
-
-    if (geoStation != null) {
-      return LatLng(geoStation.latitude!, geoStation.longitude!);
-    }
-
-    return LatLng(country.latitude, country.longitude);
   }
 }
 

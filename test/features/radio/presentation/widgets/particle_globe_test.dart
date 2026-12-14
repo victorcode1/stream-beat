@@ -160,4 +160,29 @@ void main() {
     expect(chosen, (count: 2, index: 1));
     expect(find.text('Radio Mia'), findsNothing);
   });
+
+  group('day and night', () {
+    test('the sun follows the seasons and the clock', () {
+      final june = subsolarPoint(DateTime.utc(2026, 6, 21, 12));
+      expect(june.latitude, closeTo(23.4, 0.6));
+      expect(june.longitude, closeTo(0, 2.5));
+
+      final december = subsolarPoint(DateTime.utc(2026, 12, 21, 18));
+      expect(december.latitude, closeTo(-23.4, 0.6));
+      expect(december.longitude, closeTo(-90, 2.5));
+    });
+
+    test('it is day under the sun and night on the other side', () {
+      final sun = subsolarPoint(DateTime.utc(2026, 12, 14, 19, 45));
+      double light(double lat, double lon) => sunlightAt(
+        cosLat: math.cos(lat * math.pi / 180),
+        sinLat: math.sin(lat * math.pi / 180),
+        longitude: lon * math.pi / 180,
+        sun: sun,
+      );
+      // 2:45 p. m. en Panamá: de día allí y de noche en Japón.
+      expect(light(9, -79.5), greaterThan(0.5));
+      expect(light(36, 139), lessThan(0));
+    });
+  });
 }
