@@ -822,7 +822,6 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                                           countries: _globeCountries,
                                           currentCountry: _selectedCountry,
                                           focus: _globeFocus,
-                                          autoRotate: false,
                                           onCountrySelected: (country) =>
                                               _selectCountry(
                                                 country,
