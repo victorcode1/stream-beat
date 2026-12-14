@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -44,16 +43,21 @@ class _PlanetMorphAnchorState extends State<PlanetMorphAnchor>
   );
   Timer? _delay;
 
+  /// Planetas montados, del mas antiguo al mas nuevo. Solo el ultimo (la
+  /// pantalla de arriba) atrae a la esfera; al cerrarse, vuelve al anterior.
+  static final _active = <_PlanetMorphAnchorState>[];
+
   @override
   void initState() {
     super.initState();
+    _active.add(this);
     _delay = Timer(widget.delay, () {
       if (mounted) _intro.forward();
     });
   }
 
   void _report() {
-    if (!mounted) return;
+    if (!mounted || !identical(_active.last, this)) return;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
@@ -64,12 +68,22 @@ class _PlanetMorphAnchorState extends State<PlanetMorphAnchor>
   void dispose() {
     _delay?.cancel();
     _intro.dispose();
-    // Al salir de Radios la esfera vuelve a su sitio. Se avisa despues del
-    // cuadro: ahora el arbol se esta desmontando y no admite cambios.
-    final mine = particlePlanetTarget.value;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (particlePlanetTarget.value == mine) particlePlanetTarget.value = null;
-    });
+    // Al salir la esfera vuelve al planeta de abajo o a su sitio. Se avisa
+    // despues del cuadro: ahora el arbol se esta desmontando y no admite
+    // cambios.
+    final wasTop = identical(_active.last, this);
+    _active.remove(this);
+    if (wasTop) {
+      final mine = particlePlanetTarget.value;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (particlePlanetTarget.value != mine) return;
+        if (_active.isEmpty) {
+          particlePlanetTarget.value = null;
+        } else {
+          _active.last._report();
+        }
+      });
+    }
     super.dispose();
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:audio_service/audio_service.dart';
@@ -9,14 +10,19 @@ import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/sharing/station_share_service.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/flow_mix/presentation/controllers/flow_mix_controller.dart';
+import 'package:flow_music/features/radio/data/models/radio_country.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
 import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
+import 'package:flow_music/features/radio/presentation/widgets/country_stations_sheet.dart';
+import 'package:flow_music/features/radio/presentation/widgets/particle_globe.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
 import 'package:flow_music/features/radio/presentation/widgets/station_links.dart';
+import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
 import 'package:flow_music/features/song_recognition/presentation/widgets/song_recognition_view.dart';
+import 'package:flow_music/shared/widgets/particle_sphere.dart';
 import 'package:flow_music/shared/widgets/playing_bars_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -151,7 +157,24 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Spacer(),
+                      SizedBox(
+                        height:
+                            MediaQuery.paddingOf(context).top + kToolbarHeight,
+                      ),
+                      Expanded(
+                        child: _CountryGlobe(
+                          station: station,
+                          onStationSelected: (stations, index) =>
+                              playRadioStation(
+                                context: context,
+                                ref: ref,
+                                station: stations[index],
+                                queue: stations,
+                                index: index,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       if (artUri.isNotEmpty)
                         Center(
                           child: _StationAvatar(artUri: artUri, colors: colors),
@@ -248,6 +271,66 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
       if (station.codec.isNotEmpty) station.codec,
       if (station.bitrate > 0) '${station.bitrate} kbps',
     ].join(' · ');
+  }
+}
+
+/// Planeta de particulas para cambiar de pais: mira al pais de la emisora y
+/// al tocar otra bandera muestra sus emisoras.
+class _CountryGlobe extends ConsumerWidget {
+  const _CountryGlobe({required this.station, required this.onStationSelected});
+
+  final RadioStation? station;
+  final CountryStationSelected onStationSelected;
+
+  RadioCountry? get _country {
+    final current = station;
+    if (current == null) return null;
+    return findRadioCountryByCode(current.countryCode) ??
+        (current.country.isEmpty ? null : findRadioCountry(current.country));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final globe = ParticleGlobe(
+      countries: radioCountries,
+      currentCountry: _country,
+      onCountrySelected: (country) => showCountryStationsSheet(
+        context,
+        country: country,
+        onSelected: onStationSelected,
+      ),
+    );
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => Center(
+              child: SizedBox.square(
+                dimension: math.min(
+                  constraints.maxWidth,
+                  constraints.maxHeight,
+                ),
+                // La esfera de fondo vuela hasta aqui y se vuelve el planeta.
+                child: PlanetMorphAnchor(
+                  delay: ref.read(particleSphereEnabledProvider)
+                      ? const Duration(milliseconds: 650)
+                      : Duration.zero,
+                  child: globe,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Text(
+          LocaleKeys.radio_globe_hint.tr(),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
   }
 }
 

@@ -861,3 +861,14 @@ RadioCountry? findRadioCountryByCode(String code) {
 String _normalize(String value) {
   return normalizeSearchText(value);
 }
+
+/// Bandera en emoji de un codigo ISO de dos letras; vacio si no es valido.
+String radioCountryFlag(String code) {
+  final countryCode = code.trim().toUpperCase();
+  if (!RegExp(r'^[A-Z]{2}$').hasMatch(countryCode)) return '';
+  const regionalIndicatorA = 0x1F1E6;
+  const asciiA = 0x41;
+  return String.fromCharCodes(
+    countryCode.codeUnits.map((letter) => regionalIndicatorA + letter - asciiA),
+  );
+}
