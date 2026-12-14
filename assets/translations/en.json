@@ -385,5 +385,21 @@
   "visual_style_monocromo_desc": "Fine grays and a single accent.",
   "visual_style_carteles_desc": "Fluorescent on black, like dance posters.",
   "particle_background": "Particle sphere",
-  "particle_background_subtitle": "Animated background. Turn it off to save battery."
+  "particle_background_subtitle": "Animated background. Turn it off to save battery.",
+  "recognize_radio_song": "What's playing?",
+  "recognize_radio_listening": "Identifying what's playing on the station…",
+  "recognize_song_from_station": "From the station",
+  "recognize_song_no_match": "Couldn't find the song. Try again in a few seconds.",
+  "recognize_song_unsupported": "This station doesn't allow identifying its songs.",
+  "recognize_song_permission": "Allow the microphone in Settings to identify songs.",
+  "recognize_song_error": "Couldn't identify the song. Check your connection.",
+  "recognize_song_open_apple_music": "Open in Apple Music",
+  "recognize_song_try_again": "Try again",
+  "recognized_songs": "Identified songs",
+  "no_recognized_songs": "Tap “What's playing?” while listening to a station and the song will show up here.",
+  "recognized_with_microphone": "With the microphone",
+  "recognized_on_station": "On {}",
+  "recognized_song_copy": "Copy name",
+  "recognized_song_copied": "Song name copied.",
+  "clear_recognized_songs_confirm": "Delete all identified songs?"
 }

@@ -13,6 +13,7 @@ import 'package:flow_music/features/radio/presentation/controllers/radio_playlis
 import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_station_tile.dart';
+import 'package:flow_music/features/song_recognition/presentation/widgets/recognized_songs_section.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -107,6 +108,8 @@ class LibraryPage extends ConsumerWidget {
                   ),
                 );
               }),
+            const SizedBox(height: 28),
+            RecognizedSongsSection(index: 2, query: query),
             const SizedBox(height: 28),
             LibraryEmptyCard(
               icon: Icons.cloud_queue_rounded,

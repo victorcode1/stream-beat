@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:audio_service/audio_service.dart';
@@ -16,7 +15,8 @@ import 'package:flow_music/features/radio/presentation/controllers/radio_queue_c
 import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
 import 'package:flow_music/features/radio/presentation/widgets/station_links.dart';
-import 'package:flow_music/shared/widgets/optimized_network_image.dart';
+import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
+import 'package:flow_music/features/song_recognition/presentation/widgets/song_recognition_view.dart';
 import 'package:flow_music/shared/widgets/playing_bars_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -69,9 +69,8 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
     final station = radioQueue.current;
 
     return Scaffold(
-      // La pagina pinta su propio fondo: la portada ocupa la parte de arriba
-      // (tambien detras de la barra de estado) y se funde con la superficie.
-      backgroundColor: colors.surface,
+      // Translucido para que se vea el fondo de particulas de la app.
+      backgroundColor: colors.surface.withValues(alpha: 0.58),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -96,6 +95,16 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (SongRecognitionService.supportsRadio)
+                    IconButton(
+                      tooltip: LocaleKeys.recognize_radio_song.tr(),
+                      icon: const Icon(Icons.graphic_eq_rounded),
+                      onPressed: () => showRadioRecognitionSheet(
+                        context,
+                        streamUrl: station.streamUrl,
+                        stationName: station.name,
+                      ),
+                    ),
                   Builder(
                     builder: (shareContext) => IconButton(
                       tooltip: LocaleKeys.share_station.tr(),
@@ -133,110 +142,99 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
           final subtitle = item?.artist ?? _stationSubtitle(station);
           final artUri = item?.artUri?.toString() ?? station?.artworkUrl ?? '';
 
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final heroHeight = math.min(
-                constraints.maxWidth * 1.1,
-                constraints.maxHeight * 0.62,
-              );
-              return Stack(
-                children: [
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: heroHeight,
-                    child: _HeroArtwork(artUri: artUri, colors: colors),
-                  ),
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Spacer(),
-                          Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.6,
-                            ),
+          return Stack(
+            children: [
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Spacer(),
+                      if (artUri.isNotEmpty)
+                        Center(
+                          child: _StationAvatar(artUri: artUri, colors: colors),
+                        ),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.6,
+                        ),
+                      ),
+                      if (subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
                           ),
-                          if (subtitle.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          _LiveBadge(colors: colors),
+                          if (station != null &&
+                              flowMix.ownsQueue(radioQueue.stations) &&
+                              flowMix.contains(station)) ...[
+                            const SizedBox(width: 8),
+                            _FlowMixFeedbackButton(
+                              station: station,
+                              hasNext: radioQueue.hasNext,
                             ),
                           ],
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              _LiveBadge(colors: colors),
-                              if (station != null &&
-                                  flowMix.ownsQueue(radioQueue.stations) &&
-                                  flowMix.contains(station)) ...[
-                                const SizedBox(width: 8),
-                                _FlowMixFeedbackButton(
-                                  station: station,
-                                  hasNext: radioQueue.hasNext,
-                                ),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 28),
-                          _Controls(
-                            hasNext: radioQueue.hasNext,
-                            hasPrevious: radioQueue.hasPrevious,
-                            onNext: radioQueue.hasNext
-                                ? () => playNextRadioStation(
-                                    context: context,
-                                    ref: ref,
-                                  )
-                                : null,
-                            onPrevious: radioQueue.hasPrevious
-                                ? () => playPreviousRadioStation(
-                                    context: context,
-                                    ref: ref,
-                                  )
-                                : null,
-                          ),
-                          StreamBuilder<PlaybackState>(
-                            stream: flowAudioHandler.playbackState,
-                            initialData: flowAudioHandler.playbackState.value,
-                            builder: (context, snapshot) {
-                              if (snapshot.data?.processingState !=
-                                  AudioProcessingState.error) {
-                                return const SizedBox.shrink();
-                              }
-                              return Padding(
-                                padding: const EdgeInsets.only(top: 12),
-                                child: Text(
-                                  LocaleKeys.radio_play_interrupted.tr(),
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.error,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 32),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 28),
+                      _Controls(
+                        hasNext: radioQueue.hasNext,
+                        hasPrevious: radioQueue.hasPrevious,
+                        onNext: radioQueue.hasNext
+                            ? () => playNextRadioStation(
+                                context: context,
+                                ref: ref,
+                              )
+                            : null,
+                        onPrevious: radioQueue.hasPrevious
+                            ? () => playPreviousRadioStation(
+                                context: context,
+                                ref: ref,
+                              )
+                            : null,
+                      ),
+                      StreamBuilder<PlaybackState>(
+                        stream: flowAudioHandler.playbackState,
+                        initialData: flowAudioHandler.playbackState.value,
+                        builder: (context, snapshot) {
+                          if (snapshot.data?.processingState !=
+                              AudioProcessingState.error) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(
+                              LocaleKeys.radio_play_interrupted.tr(),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.error,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 32),
+                    ],
                   ),
-                ],
-              );
-            },
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -310,41 +308,46 @@ class _FlowMixFeedbackButtonState
 /// Portada a todo lo ancho, como el banner de Shazam: arriba un velo oscuro
 /// para que se lean la barra de estado y los botones, y abajo un degradado que
 /// la funde con la superficie donde van el titulo y los controles.
-class _HeroArtwork extends StatelessWidget {
-  const _HeroArtwork({required this.artUri, required this.colors});
+/// Logo de la emisora en un circulo; si no carga, no ocupa espacio.
+class _StationAvatar extends StatelessWidget {
+  const _StationAvatar({required this.artUri, required this.colors});
 
   final String artUri;
   final ColorScheme colors;
 
+  static const double _size = 76;
+
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        artUri.isEmpty
-            ? _Placeholder(colors: colors)
-            : OptimizedNetworkImage(
-                url: artUri,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _Placeholder(colors: colors),
+    return Image.network(
+      artUri,
+      width: _size,
+      height: _size,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      frameBuilder: (context, child, frame, loadedSync) {
+        if (frame == null && !loadedSync) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: colors.primary.withValues(alpha: 0.7),
+                width: 2,
               ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: const [0, 0.22, 0.5, 0.82, 1],
-              colors: [
-                Colors.black.withValues(alpha: 0.45),
-                Colors.black.withValues(alpha: 0),
-                colors.surface.withValues(alpha: 0),
-                colors.surface.withValues(alpha: 0.85),
-                colors.surface,
+              boxShadow: [
+                BoxShadow(
+                  color: colors.primary.withValues(alpha: 0.35),
+                  blurRadius: 24,
+                ),
               ],
             ),
+            padding: const EdgeInsets.all(3),
+            child: ClipOval(child: child),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -365,28 +368,6 @@ class _GlassPill extends StatelessWidget {
           color: Colors.black.withValues(alpha: 0.28),
           child: child,
         ),
-      ),
-    );
-  }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.colors});
-
-  final ColorScheme colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [colors.primary, colors.secondary],
-        ),
-      ),
-      child: Center(
-        child: Icon(Icons.radio_rounded, size: 80, color: colors.onPrimary),
       ),
     );
   }

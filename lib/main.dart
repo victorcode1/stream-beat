@@ -13,6 +13,7 @@ import 'package:flow_music/features/radio/data/radio_playlists_repository.dart';
 import 'package:flow_music/features/radio/data/radio_station_health_repository.dart';
 import 'package:flow_music/features/radio/data/station_removals_repository.dart';
 import 'package:flow_music/features/settings/data/settings_storage.dart';
+import 'package:flow_music/features/song_recognition/data/recognized_songs_repository.dart';
 import 'package:flow_music/shared/custom_info_version/provider/info_version.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
@@ -36,6 +37,7 @@ Future<void> _bootstrap() async {
   await Hive.openBox(radioFavoritesBoxName);
   await Hive.openBox(radioPlaylistsBoxName);
   await Hive.openBox(radioStationHealthBoxName);
+  await Hive.openBox(recognizedSongsBoxName);
   await initFlowAudioHandler();
   final packageInfo = await PackageInfo.fromPlatform();
   final settingsBox = Hive.box(settingsBoxName);

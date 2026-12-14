@@ -385,5 +385,21 @@
   "visual_style_monocromo_desc": "Grises finos y un solo acento.",
   "visual_style_carteles_desc": "Flúor sobre negro, como los afiches de baile.",
   "particle_background": "Esfera de partículas",
-  "particle_background_subtitle": "Fondo animado. Apágalo para ahorrar batería."
+  "particle_background_subtitle": "Fondo animado. Apágalo para ahorrar batería.",
+  "recognize_radio_song": "¿Qué suena?",
+  "recognize_radio_listening": "Identificando lo que suena en la emisora…",
+  "recognize_song_from_station": "Dato de la emisora",
+  "recognize_song_no_match": "No encontré la canción. Prueba otra vez en unos segundos.",
+  "recognize_song_unsupported": "Esta emisora no deja identificar sus canciones.",
+  "recognize_song_permission": "Permite el micrófono en Ajustes para reconocer canciones.",
+  "recognize_song_error": "No se pudo reconocer la canción. Revisa tu conexión.",
+  "recognize_song_open_apple_music": "Abrir en Apple Music",
+  "recognize_song_try_again": "Intentar de nuevo",
+  "recognized_songs": "Canciones encontradas",
+  "no_recognized_songs": "Toca «¿Qué suena?» mientras escuchas una emisora y la canción aparecerá aquí.",
+  "recognized_with_microphone": "Con el micrófono",
+  "recognized_on_station": "En {}",
+  "recognized_song_copy": "Copiar nombre",
+  "recognized_song_copied": "Nombre de la canción copiado.",
+  "clear_recognized_songs_confirm": "¿Borrar todas las canciones encontradas?"
 }

@@ -400,4 +400,22 @@ abstract class LocaleKeys {
   static const visual_style_carteles_desc = 'visual_style_carteles_desc';
   static const particle_background = 'particle_background';
   static const particle_background_subtitle = 'particle_background_subtitle';
+  static const recognize_radio_song = 'recognize_radio_song';
+  static const recognize_radio_listening = 'recognize_radio_listening';
+  static const recognize_song_from_station = 'recognize_song_from_station';
+  static const recognize_song_no_match = 'recognize_song_no_match';
+  static const recognize_song_unsupported = 'recognize_song_unsupported';
+  static const recognize_song_permission = 'recognize_song_permission';
+  static const recognize_song_error = 'recognize_song_error';
+  static const recognize_song_open_apple_music =
+      'recognize_song_open_apple_music';
+  static const recognize_song_try_again = 'recognize_song_try_again';
+  static const recognized_songs = 'recognized_songs';
+  static const no_recognized_songs = 'no_recognized_songs';
+  static const recognized_with_microphone = 'recognized_with_microphone';
+  static const recognized_on_station = 'recognized_on_station';
+  static const recognized_song_copy = 'recognized_song_copy';
+  static const recognized_song_copied = 'recognized_song_copied';
+  static const clear_recognized_songs_confirm =
+      'clear_recognized_songs_confirm';
 }
