@@ -166,15 +166,22 @@ class MainAppController {
 
   /// El reproductor nativo paso solo a [id]: avanza la cola y la cancion
   /// actual sin volver a cargar el audio.
+  ///
+  /// Se busca [id] en toda la cola: si la cola cambio despues de encolar la
+  /// pista (p. ej. una recarga lenta con datos moviles), quedarse en la
+  /// anterior impedia encolar la que sigue y la musica se detenia.
   Future<void> _handleAutoAdvanced(String id) async {
     final queue = ref.read(autoplayQueueControllerProvider);
+    final notifier = ref.read(autoplayQueueControllerProvider.notifier);
+    final index = queue.upcoming.indexWhere((song) => song.videoId == id);
     NextTrack? track;
-    if (queue.next?.videoId == id) {
-      track = await ref
-          .read(autoplayQueueControllerProvider.notifier)
-          .playNext();
-      if (track?.suggestion.videoId != id) track = null;
+    if (index >= 0) {
+      track = notifier.playUpcomingAt(index);
+    } else if (queue.next?.videoId == id) {
+      // Una coleccion que vuelve a empezar: la siguiente esta en `played`.
+      track = await notifier.playNext();
     }
+    if (track?.suggestion.videoId != id) track = null;
     if (flowAudioHandler.mediaItem.value?.id != id) return;
     ref.read(songController).adoptNativeAdvance(id: id, track: track);
   }

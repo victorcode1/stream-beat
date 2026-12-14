@@ -186,6 +186,10 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   /// Id de la pista ya agregada a la playlist nativa detras de la actual.
   String? _queuedNextId;
 
+  /// Pista agregada a la playlist nativa; al pasar a ella, el vigilante de
+  /// atascos debe recargar esta y no la que termino.
+  QueuedTrack? _queuedNextTrack;
+
   Duration _duration = Duration.zero;
   bool _hasTrustedDuration = false;
 
@@ -340,6 +344,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     final generation = ++_sourceGeneration;
     _queueGeneration++;
     _queuedNextId = null;
+    _queuedNextTrack = null;
     _completionHandled = false;
     _currentStarted = false;
     _fadeGeneration++;
@@ -433,6 +438,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     if (queueGeneration != _queueGeneration || _queuedNextId != null) return;
 
     _queuedNextId = next.id;
+    _queuedNextTrack = next;
     try {
       final source = await _buildSource(next);
       if (queueGeneration != _queueGeneration) return;
@@ -454,6 +460,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     final generation = ++_queueGeneration;
     if (_queuedNextId != null) {
       _queuedNextId = null;
+      _queuedNextTrack = null;
       final index = _player.currentIndex ?? 0;
       final length = _player.sequence.length;
       if (index + 1 < length) {
@@ -505,8 +512,17 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
 
     // El reproductor nativo paso solo a la siguiente pista.
     debugPrint('Native auto-advance to ${item.id}');
+    final queued = _queuedNextTrack;
     _queueGeneration++;
     _queuedNextId = null;
+    _queuedNextTrack = null;
+    // El vigilante seguia la pista que termino: con datos moviles la nueva
+    // puede quedarse cargando y el reintento recargaba la anterior.
+    if (queued != null && queued.id == item.id) {
+      _watchForStall(queued);
+    } else {
+      _cancelStallWatch();
+    }
     _completionHandled = false;
     _currentStarted = true;
     _fadeGeneration++;
@@ -522,15 +538,9 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     int index,
     int sourceGeneration,
   ) async {
-    // Quita las pistas terminadas para que la playlist no crezca.
-    if (index > 0) {
-      try {
-        await _player.removeAudioSourceRange(0, index);
-      } catch (error) {
-        debugPrint('Could not trim finished tracks: $error');
-      }
-    }
-    if (!_isCurrentSource(sourceGeneration) || _currentId != id) return;
+    // La app adopta la pista antes de tocar la playlist nativa: con datos
+    // moviles esa llamada puede tardar y la pantalla se quedaba con la
+    // cancion anterior mientras ya sonaba la siguiente.
     final hook = onAutoAdvanced;
     if (hook != null) {
       try {
@@ -539,6 +549,15 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
         debugPrint('Auto-advance hook failed: $error\n$stack');
       }
     }
+    // Quita las pistas terminadas para que la playlist no crezca.
+    if (index > 0) {
+      try {
+        await _player.removeAudioSourceRange(0, index);
+      } catch (error) {
+        debugPrint('Could not trim finished tracks: $error');
+      }
+    }
+    if (!_isCurrentSource(sourceGeneration)) return;
     // Durante el hook la cola de autoplay avanza y puede pedir la siguiente
     // antes de que la app adopte la pista nueva; esa peticion no encola nada.
     // Ya adoptada, se pide de nuevo si sigue faltando.
@@ -861,6 +880,8 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> _retryStalled(int generation) async {
     final track = _networkTrack;
     if (track == null || _reloading) return;
+    // Solo se recarga la pista que suena, nunca una que ya termino.
+    if (track.id != _currentId) return;
     if (_stallRetries >= maxStallRetries) {
       _cancelStallWatch();
       await _handlePlaybackError(
@@ -887,11 +908,12 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
           debugPrint('Could not refresh stalled track: $error');
         }
       }
-      if (!_isCurrentSource(generation)) return;
+      if (!_isCurrentSource(generation) || _currentId != track.id) return;
       final next = fresh != null && fresh.id == track.id ? fresh : track;
       _networkTrack = next;
       _queueGeneration++;
       _queuedNextId = null;
+      _queuedNextTrack = null;
       final source = await _buildSource(next);
       if (!_isCurrentSource(generation)) return;
       await _player
@@ -920,6 +942,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     final generation = ++_sourceGeneration;
     _queueGeneration++;
     _queuedNextId = null;
+    _queuedNextTrack = null;
     _completionHandled = true;
     _currentStarted = false;
     _fadeGeneration++;

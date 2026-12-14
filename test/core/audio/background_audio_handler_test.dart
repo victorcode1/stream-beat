@@ -50,6 +50,54 @@ class TestPlayer extends ja.AudioPlayer {
   double get volume => testVolume;
 }
 
+/// Simula la playlist nativa: guarda lo encolado y deja pasar de pista.
+class QueueTestPlayer extends TestPlayer {
+  final indexes = StreamController<int?>.broadcast();
+  final sources = <ja.IndexedAudioSource>[];
+  Completer<void>? trimGate;
+  int? index;
+
+  @override
+  Stream<int?> get currentIndexStream => indexes.stream;
+  @override
+  int? get currentIndex => index;
+  @override
+  List<ja.IndexedAudioSource> get sequence => List.unmodifiable(sources);
+
+  @override
+  Future<Duration?> setAudioSources(
+    List<ja.AudioSource> sources, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+    ja.ShuffleOrder? shuffleOrder,
+  }) async {
+    this.sources
+      ..clear()
+      ..add(sources.single as ja.IndexedAudioSource);
+    index = 0;
+    return super.setAudioSources(sources, initialPosition: initialPosition);
+  }
+
+  @override
+  Future<void> addAudioSource(ja.AudioSource source) async {
+    sources.add(source as ja.IndexedAudioSource);
+  }
+
+  @override
+  Future<void> removeAudioSourceRange(int start, int end) async {
+    await trimGate?.future;
+    sources.removeRange(start, end);
+    index = index! - (end - start);
+  }
+
+  /// El reproductor nativo termina la pista actual y pasa a la siguiente.
+  void advance() {
+    index = index! + 1;
+    indexes.add(index);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
@@ -254,6 +302,76 @@ void main() {
       await handler.pause();
       await Future<void>.delayed(const Duration(milliseconds: 200));
       expect(attempts, 0);
+      await handler.dispose();
+      await player.positions.close();
+    });
+  });
+
+  group('native auto-advance', () {
+    QueuedTrack track(String id, [int attempt = 0]) => QueuedTrack(
+      id: id,
+      title: id.toUpperCase(),
+      artist: 'Artist',
+      url: 'https://example.com/$id-$attempt.mp3',
+    );
+
+    Future<(QueueTestPlayer, FlowAudioHandler)> playWithNext({
+      Duration stallTimeout = const Duration(seconds: 10),
+    }) async {
+      final player = QueueTestPlayer();
+      final handler = FlowAudioHandler(
+        audioPlayer: player,
+        stallTimeout: stallTimeout,
+        stallCheckInterval: const Duration(milliseconds: 10),
+      );
+      handler.setSmoothTransitions(false);
+      handler.prepareNextTrack = (id) async => id == 'a' ? track('b') : null;
+      await handler.playUrl(
+        url: 'https://example.com/a-0.mp3',
+        id: 'a',
+        title: 'A',
+        artist: 'Artist',
+      );
+      await pumpEventQueue();
+      expect(handler.queuedNextId, 'b');
+      return (player, handler);
+    }
+
+    test(
+      'the app adopts the next track before the playlist is trimmed',
+      () async {
+        final (player, handler) = await playWithNext();
+        player.trimGate = Completer<void>();
+        final adopted = <String>[];
+        handler.onAutoAdvanced = (id) async => adopted.add(id);
+
+        player.advance();
+        await pumpEventQueue();
+
+        expect(handler.mediaItem.value?.id, 'b');
+        expect(adopted, ['b']);
+        player.trimGate!.complete();
+        await handler.dispose();
+        await player.positions.close();
+      },
+    );
+
+    test('a stalled next track reloads itself, not the finished one', () async {
+      final (player, handler) = await playWithNext(
+        stallTimeout: const Duration(milliseconds: 60),
+      );
+      final refreshed = <String>[];
+      handler.refreshStalledTrack = (id) async {
+        refreshed.add(id);
+        return track(id, refreshed.length);
+      };
+
+      player.advance();
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      expect(refreshed, isNotEmpty);
+      expect(refreshed.toSet(), {'b'});
+      expect(player.loaded.last, 'b');
       await handler.dispose();
       await player.positions.close();
     });

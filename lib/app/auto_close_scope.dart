@@ -97,12 +97,14 @@ class _AutoCloseScopeState extends ConsumerState<AutoCloseScope>
     if (_closing) return;
     _closing = true;
     try {
-      await _song.clearSongPlayback();
-      if (!mounted ||
-          !ref.read(autoCloseControllerProvider) ||
-          autoCloseStopsPlaybackOnly) {
+      // iOS no deja cerrar la app: basta con dejarla en pausa. Borrar la
+      // cancion dejaba el reproductor en blanco y sin forma de seguir.
+      if (autoCloseStopsPlaybackOnly) {
+        await _pausePlayback();
         return;
       }
+      await _song.clearSongPlayback();
+      if (!mounted || !ref.read(autoCloseControllerProvider)) return;
 
       if (defaultTargetPlatform == TargetPlatform.android) {
         await SystemNavigator.pop();
@@ -112,6 +114,15 @@ class _AutoCloseScopeState extends ConsumerState<AutoCloseScope>
     } finally {
       _closing = false;
       if (mounted) _updatePlayback();
+    }
+  }
+
+  Future<void> _pausePlayback() async {
+    try {
+      await flowAudioHandler.pause();
+      await _video?.pause();
+    } catch (error) {
+      debugPrint('Auto-close could not pause playback: $error');
     }
   }
 
