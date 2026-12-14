@@ -169,6 +169,7 @@
   "radio_map_search_hint": "Buscar país ou estação",
   "radio_map_loading": "Buscando estações...",
   "radio_map_available": "Estações disponíveis",
+  "radio_map_show_stations": "Ver estações",
   "radio_map_empty": "Não encontramos estações nesta área",
   "radio_map_error": "Erro ao carregar estações",
   "radio_map_retry": "Tentar novamente",

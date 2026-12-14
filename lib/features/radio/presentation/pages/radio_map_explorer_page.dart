@@ -127,10 +127,12 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   static const _locationZoom = 5.65;
   static const _maxVisibleCountries = 14;
   static const _stationsPerCountry = 30;
-  // La lista de emisoras arranca escondida (solo asoma su cabecera): se
-  // abre al elegir un pais y se vuelve a esconder al elegir una emisora.
-  static const _sheetInitialChildSize = 0.15;
-  static const _sheetMinChildSize = 0.15;
+  // La lista de emisoras esta abierta o cerrada, nunca a medias: cerrada se
+  // convierte en una capsula flotante (_StationsDock). Se abre al elegir un
+  // pais y se vuelve a cerrar al elegir una emisora.
+  static const _sheetInitialChildSize = 0.0;
+  static const _sheetMinChildSize = 0.0;
+  static const _dockReservedHeight = 92.0;
   static const _sheetCountrySize = 0.56;
   static const _sheetMaxChildSize = 0.74;
 
@@ -567,7 +569,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     );
   }
 
-  /// Esconde la lista de emisoras: la baja hasta su cabecera.
+  /// Cierra la lista de emisoras y deja la capsula flotante.
   void _hideStations() {
     if (!_sheetController.isAttached ||
         _sheetController.size <= _sheetMinChildSize) {
@@ -689,8 +691,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     final favoritesController = ref.read(
       radioFavoritesControllerProvider.notifier,
     );
-    final reservedSheetHeight = (mediaQuery.size.height * _sheetMinChildSize)
-        .clamp(150.0, 220.0);
+    const reservedSheetHeight = _dockReservedHeight;
     final sheetBottomInset = mediaQuery.padding.bottom;
 
     // Sin fondo propio: debajo se ve el fondo fijo de la app (esfera y red
@@ -844,6 +845,19 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
               ],
             ),
           ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 12 + sheetBottomInset,
+            child: _StationsDock(
+              sheetController: _sheetController,
+              title: _sheetTitle,
+              country: _selectedCountry,
+              stationCount: _stationsForSheet.length,
+              isLoading: _isLoadingStations,
+              onOpen: () => _showStations(_sheetCountrySize),
+            ),
+          ),
           Align(
             alignment: Alignment.bottomCenter,
             child: _StationsSheet(
@@ -924,6 +938,118 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
       return '${LocaleKeys.radio_map_available.tr()} · ${selected.name}';
     }
     return LocaleKeys.radio_map_available.tr();
+  }
+}
+
+/// La lista de emisoras cerrada: una capsula flotante con el pais y cuantas
+/// emisoras tiene. Tocarla o deslizarla hacia arriba abre la lista.
+class _StationsDock extends StatelessWidget {
+  const _StationsDock({
+    required this.sheetController,
+    required this.title,
+    required this.country,
+    required this.stationCount,
+    required this.isLoading,
+    required this.onOpen,
+  });
+
+  final DraggableScrollableController sheetController;
+  final String title;
+  final RadioCountry? country;
+  final int stationCount;
+  final bool isLoading;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final subtitle = isLoading
+        ? LocaleKeys.radio_map_loading.tr()
+        : LocaleKeys.stations_count.tr(args: ['$stationCount']);
+    final flag = country == null ? null : radioCountryFlag(country!.code);
+
+    final dock = Material(
+      color: colors.surfaceContainerHigh.withValues(alpha: 0.94),
+      shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: GestureDetector(
+          onVerticalDragEnd: (details) {
+            if ((details.primaryVelocity ?? 0) < -120) onOpen();
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: colors.primary.withValues(alpha: 0.16),
+                  child: flag == null
+                      ? Icon(Icons.public_rounded, color: colors.primary)
+                      : Text(flag, style: const TextStyle(fontSize: 22)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: onOpen,
+                  icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                  label: Text(LocaleKeys.radio_map_show_stations.tr()),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Se aparta mientras la lista esta abierta.
+    return ListenableBuilder(
+      listenable: sheetController,
+      builder: (context, child) {
+        final size = sheetController.isAttached ? sheetController.size : 0.0;
+        final hidden = size > 0.02;
+        return IgnorePointer(
+          ignoring: hidden,
+          child: AnimatedSlide(
+            offset: hidden ? const Offset(0, 0.6) : Offset.zero,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(
+              opacity: hidden ? 0 : 1,
+              duration: const Duration(milliseconds: 180),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: dock,
+    );
   }
 }
 
