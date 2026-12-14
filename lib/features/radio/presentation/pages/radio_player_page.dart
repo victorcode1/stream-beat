@@ -291,7 +291,6 @@ class _CountryGlobe extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final globe = ParticleGlobe(
       countries: radioCountries,
       currentCountry: _country,
@@ -301,35 +300,19 @@ class _CountryGlobe extends ConsumerWidget {
         onSelected: onStationSelected,
       ),
     );
-    return Column(
-      children: [
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) => Center(
-              child: SizedBox.square(
-                dimension: math.min(
-                  constraints.maxWidth,
-                  constraints.maxHeight,
-                ),
-                // La esfera de fondo vuela hasta aqui y se vuelve el planeta.
-                child: PlanetMorphAnchor(
-                  delay: ref.read(particleSphereEnabledProvider)
-                      ? const Duration(milliseconds: 650)
-                      : Duration.zero,
-                  child: globe,
-                ),
-              ),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) => Center(
+        child: SizedBox.square(
+          dimension: math.min(constraints.maxWidth, constraints.maxHeight),
+          // La esfera de fondo vuela hasta aqui y se vuelve el planeta.
+          child: PlanetMorphAnchor(
+            delay: ref.read(particleSphereEnabledProvider)
+                ? const Duration(milliseconds: 650)
+                : Duration.zero,
+            child: globe,
           ),
         ),
-        Text(
-          LocaleKeys.radio_globe_hint.tr(),
-          textAlign: TextAlign.center,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

@@ -418,5 +418,4 @@ abstract class LocaleKeys {
   static const recognized_song_copied = 'recognized_song_copied';
   static const clear_recognized_songs_confirm =
       'clear_recognized_songs_confirm';
-  static const radio_globe_hint = 'radio_globe_hint';
 }

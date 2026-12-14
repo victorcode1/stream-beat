@@ -17,6 +17,7 @@ import 'package:flow_music/features/radio/data/repositories/radio_browser_reposi
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
 import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
+import 'package:flow_music/features/radio/presentation/widgets/particle_globe.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
 import 'package:flow_music/features/radio/presentation/widgets/station_links.dart';
 import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
@@ -161,6 +162,10 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   double _mapZoom = _initialZoom;
   String? _errorMessage;
   RadioCountry? _selectedCountry;
+
+  /// A donde mira el planeta de particulas: sigue a la camara del mapa, que
+  /// queda oculto y solo decide que paises cargar.
+  GlobePoint? _globeFocus;
   List<RadioCountry> _visibleCountries = const [];
   List<RadioCountry> _markerCountries = const [];
   List<RadioCountry> _countryCatalog = radioCountries;
@@ -326,6 +331,9 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   }
 
   void _onPositionChanged(MapCamera camera, bool hasGesture) {
+    final center = camera.center;
+    final focus = (latitude: center.latitude, longitude: center.longitude);
+    if (focus != _globeFocus && mounted) setState(() => _globeFocus = focus);
     if (hasGesture && !_awayFromWorld && mounted) {
       setState(() => _awayFromWorld = true);
     }
@@ -794,11 +802,36 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                                   delay: ref.read(particleSphereEnabledProvider)
                                       ? const Duration(milliseconds: 650)
                                       : Duration.zero,
-                                  child: _GlobeMap(
-                                    mapController: _mapController,
-                                    markers: _buildMarkers(context),
-                                    onMapReady: _onMapReady,
-                                    onPositionChanged: _onPositionChanged,
+                                  child: Stack(
+                                    children: [
+                                      // El mapa no se ve: es la camara que
+                                      // decide que paises cargar.
+                                      Positioned.fill(
+                                        child: Offstage(
+                                          child: _GlobeMap(
+                                            mapController: _mapController,
+                                            markers: const [],
+                                            onMapReady: _onMapReady,
+                                            onPositionChanged:
+                                                _onPositionChanged,
+                                          ),
+                                        ),
+                                      ),
+                                      Positioned.fill(
+                                        child: ParticleGlobe(
+                                          countries: _globeCountries,
+                                          currentCountry: _selectedCountry,
+                                          focus: _globeFocus,
+                                          autoRotate: false,
+                                          onCountrySelected: (country) =>
+                                              _selectCountry(
+                                                country,
+                                                moveMap: false,
+                                              ),
+                                          onViewChanged: _onGlobeMoved,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -868,58 +901,30 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     return _countryStationCache[selected.code] ?? _stations;
   }
 
+  /// Banderas del planeta: los paises conocidos y los que ya tienen
+  /// emisoras cargadas.
+  List<RadioCountry> get _globeCountries => {
+    for (final country in [...radioCountries, ..._markerCountries])
+      country.code: country,
+  }.values.toList(growable: false);
+
+  /// Al soltar el planeta, la camara oculta se mueve alli y carga los paises
+  /// de alrededor.
+  void _onGlobeMoved(GlobePoint view) {
+    if (!_isMapReady) return;
+    if (!_awayFromWorld) setState(() => _awayFromWorld = true);
+    _mapController.move(
+      LatLng(view.latitude.clamp(-80.0, 80.0), view.longitude),
+      _mapController.camera.zoom,
+    );
+  }
+
   String get _sheetTitle {
     final selected = _selectedCountry;
     if (selected != null) {
       return '${LocaleKeys.radio_map_available.tr()} · ${selected.name}';
     }
     return LocaleKeys.radio_map_available.tr();
-  }
-
-  List<Marker> _buildMarkers(BuildContext context) {
-    if (_mapZoom < 2.65 && _selectedCountry == null) return const [];
-
-    return _markerCountries
-        .map((country) {
-          final stations =
-              _countryStationCache[country.code] ??
-              _stations
-                  .where((station) => station.countryCode == country.code)
-                  .toList(growable: false);
-          final count = stations.length;
-          if (count == 0) return null;
-
-          return Marker(
-            point: _markerPoint(country, stations),
-            width: 108,
-            height: 58,
-            alignment: Alignment.center,
-            child: _CountryMarker(
-              country: country,
-              stationCount: count,
-              isSelected: _selectedCountry?.code == country.code,
-              onTap: () => _selectCountry(country, moveMap: false),
-            ),
-          );
-        })
-        .whereType<Marker>()
-        .toList(growable: false);
-  }
-
-  LatLng _markerPoint(RadioCountry country, List<RadioStation> stations) {
-    RadioStation? geoStation;
-    for (final station in stations) {
-      if (station.hasGeoPoint) {
-        geoStation = station;
-        break;
-      }
-    }
-
-    if (geoStation != null) {
-      return LatLng(geoStation.latitude!, geoStation.longitude!);
-    }
-
-    return LatLng(country.latitude, country.longitude);
   }
 }
 
@@ -1201,87 +1206,6 @@ class _VisibleCountriesBar extends StatelessWidget {
               );
             })
             .toList(growable: false),
-      ),
-    );
-  }
-}
-
-class _CountryMarker extends StatelessWidget {
-  const _CountryMarker({
-    required this.country,
-    required this.stationCount,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final RadioCountry country;
-  final int stationCount;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final extras = theme.extension<FlowThemeExtras>();
-
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          gradient: isSelected ? extras?.primaryGradient : null,
-          color: isSelected ? null : colors.surface.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? colors.primary : colors.outlineVariant,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
-              blurRadius: 12,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _countryFlagEmoji(country.code),
-              style: const TextStyle(fontSize: 18),
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                country.code,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: isSelected ? colors.onPrimary : colors.onSurface,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: (isSelected ? colors.onPrimary : colors.primary)
-                    .withValues(alpha: isSelected ? 0.22 : 0.16),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                '$stationCount',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: isSelected ? colors.onPrimary : colors.primary,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

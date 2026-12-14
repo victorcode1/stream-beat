@@ -401,6 +401,5 @@
   "recognized_on_station": "Em {}",
   "recognized_song_copy": "Copiar nome",
   "recognized_song_copied": "Nome da música copiado.",
-  "clear_recognized_songs_confirm": "Apagar todas as músicas encontradas?",
-  "radio_globe_hint": "Afaste dois dedos para ampliar. Toque em uma bandeira para ver emissoras."
+  "clear_recognized_songs_confirm": "Apagar todas as músicas encontradas?"
 }

@@ -9,6 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+/// Latitud y longitud en grados.
+typedef GlobePoint = ({double latitude, double longitude});
+
 const _mapAsset = 'assets/maps/ne_110m_admin_0_countries.geojson';
 
 /// Se calcula una sola vez por sesion: repartir y clasificar los puntos
@@ -33,11 +36,24 @@ class ParticleGlobe extends StatefulWidget {
     required this.countries,
     required this.onCountrySelected,
     this.currentCountry,
+    this.focus,
+    this.onViewChanged,
+    this.autoRotate = true,
   });
 
   final List<RadioCountry> countries;
   final RadioCountry? currentCountry;
   final ValueChanged<RadioCountry> onCountrySelected;
+
+  /// Punto (grados) al que mirar cuando no hay [currentCountry]; si cambia,
+  /// el planeta vuela hasta el.
+  final GlobePoint? focus;
+
+  /// Al soltar el planeta tras girarlo: el punto que queda al centro.
+  final ValueChanged<GlobePoint>? onViewChanged;
+
+  /// Giro lento cuando nadie lo toca.
+  final bool autoRotate;
 
   @override
   State<ParticleGlobe> createState() => _ParticleGlobeState();
@@ -83,9 +99,12 @@ class _ParticleGlobeState extends State<ParticleGlobe>
   void initState() {
     super.initState();
     final country = widget.currentCountry;
-    if (country != null) {
-      _centerLat = _clampTilt(country.latitude * math.pi / 180);
-      _centerLon = country.longitude * math.pi / 180;
+    final target = country == null
+        ? widget.focus
+        : (latitude: country.latitude, longitude: country.longitude);
+    if (target != null) {
+      _centerLat = _clampTilt(target.latitude * math.pi / 180);
+      _centerLon = target.longitude * math.pi / 180;
     }
   }
 
@@ -103,14 +122,29 @@ class _ParticleGlobeState extends State<ParticleGlobe>
     final country = widget.currentCountry;
     if (country != null && country.code != oldWidget.currentCountry?.code) {
       _flyTo(country);
+      return;
     }
+    final focus = widget.focus;
+    if (country == null && focus != null && focus != oldWidget.focus) {
+      _flyToPoint(focus.latitude, focus.longitude);
+    }
+  }
+
+  /// El punto que esta al centro ahora mismo, en grados.
+  GlobePoint get _view {
+    var lon = _centerLon * 180 / math.pi;
+    lon = (lon + 180) % 360 - 180;
+    return (latitude: _centerLat * 180 / math.pi, longitude: lon);
   }
 
   double _clampTilt(double value) => value.clamp(-_maxTilt, _maxTilt);
 
-  void _flyTo(RadioCountry country) {
-    final toLat = _clampTilt(country.latitude * math.pi / 180);
-    var toLon = country.longitude * math.pi / 180;
+  void _flyTo(RadioCountry country) =>
+      _flyToPoint(country.latitude, country.longitude);
+
+  void _flyToPoint(double latitude, double longitude) {
+    final toLat = _clampTilt(latitude * math.pi / 180);
+    var toLon = longitude * math.pi / 180;
     // Por el camino corto.
     while (toLon - _centerLon > math.pi) {
       toLon -= 2 * math.pi;
@@ -144,7 +178,7 @@ class _ParticleGlobeState extends State<ParticleGlobe>
       _centerLat = ui.lerpDouble(flight.fromLat, flight.toLat, t)!;
       _centerLon = ui.lerpDouble(flight.fromLon, flight.toLon, t)!;
       if (_flightT >= 1) _flight = null;
-    } else if (!_dragging && !_overlay.isShowing) {
+    } else if (widget.autoRotate && !_dragging && !_overlay.isShowing) {
       _centerLon += _drift * dt;
     }
     _sincePaint += dt;
@@ -210,6 +244,7 @@ class _ParticleGlobeState extends State<ParticleGlobe>
   void _endScale(ScaleEndDetails details) {
     _dragging = false;
     if (_zoom <= 1.02) _closeZoom();
+    widget.onViewChanged?.call(_view);
   }
 
   void _closeZoom() {
@@ -348,6 +383,7 @@ class _GlobePainter extends CustomPainter {
     final lat = state._centerLat;
     final lon = state._centerLon;
     final time = state._time;
+    final sun = subsolarPoint(DateTime.now());
 
     // Halo suave detras del planeta.
     canvas.drawCircle(
@@ -362,8 +398,19 @@ class _GlobePainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: center, radius: radius * 1.08)),
     );
 
-    _drawPoints(canvas, points.ocean, center, radius, lat, lon, time, false);
-    _drawPoints(canvas, points.land, center, radius, lat, lon, time, true);
+    _drawDaylight(canvas, center, radius, lat, lon, sun);
+    _drawPoints(
+      canvas,
+      points.ocean,
+      center,
+      radius,
+      lat,
+      lon,
+      time,
+      sun,
+      false,
+    );
+    _drawPoints(canvas, points.land, center, radius, lat, lon, time, sun, true);
     _drawCountries(canvas, center, radius, lat, lon, time);
   }
 
@@ -375,10 +422,12 @@ class _GlobePainter extends CustomPainter {
     double lat,
     double lon,
     double time,
+    GlobePoint sun,
     bool land,
   ) {
-    // Tres capas segun la profundidad: lo del borde se ve mas tenue.
-    final layers = [<double>[], <double>[], <double>[]];
+    // Capas segun la profundidad (lo del borde se ve mas tenue) y la luz del
+    // sol de verdad: dia, crepusculo y noche.
+    final layers = List.generate(9, (_) => <double>[]);
     for (var i = 0; i < data.length; i += 3) {
       final p = projectUnit(
         cosLat: data[i],
@@ -390,18 +439,31 @@ class _GlobePainter extends CustomPainter {
       if (p.z <= 0.02) continue;
       // Las particulas respiran un poco, cada una a su ritmo.
       final wobble = land ? 1 + 0.012 * math.sin(time * 1.7 + i * 0.37) : 1.0;
-      final layer = p.z > 0.66 ? 0 : (p.z > 0.33 ? 1 : 2);
-      layers[layer]
+      final depth = p.z > 0.66 ? 0 : (p.z > 0.33 ? 1 : 2);
+      final light = sunlightAt(
+        cosLat: data[i],
+        sinLat: data[i + 1],
+        longitude: data[i + 2],
+        sun: sun,
+      );
+      final phase = light > 0.08 ? 0 : (light > -0.1 ? 1 : 2);
+      layers[phase * 3 + depth]
         ..add(center.dx + p.x * radius * wobble)
         ..add(center.dy - p.y * radius * wobble);
     }
-    const alphas = [0.95, 0.6, 0.3];
+    const depthAlpha = [0.95, 0.6, 0.3];
+    const lightAlpha = [1.0, 0.5, 0.16];
     for (var l = 0; l < layers.length; l++) {
       if (layers[l].isEmpty) continue;
+      final depth = l % 3;
+      final phase = l ~/ 3;
       final base = land ? colors.primary : colors.onSurface;
+      final alpha = depthAlpha[depth] * lightAlpha[phase] * (land ? 1 : 0.22);
+      final width = land ? (depth == 0 ? 2.6 : 2.1) : 1.4;
       final paint = Paint()
-        ..color = base.withValues(alpha: alphas[l] * (land ? 1 : 0.22))
-        ..strokeWidth = land ? (l == 0 ? 2.6 : 2.1) : 1.4
+        ..color = base.withValues(alpha: alpha)
+        // De dia las particulas brillan un poco mas grandes.
+        ..strokeWidth = phase == 0 ? width + 0.4 : width
         ..strokeCap = StrokeCap.round;
       canvas.drawRawPoints(
         ui.PointMode.points,
@@ -409,6 +471,46 @@ class _GlobePainter extends CustomPainter {
         paint,
       );
     }
+  }
+
+  /// Resplandor sobre el lado donde ahora es de dia.
+  void _drawDaylight(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double lat,
+    double lon,
+    GlobePoint sun,
+  ) {
+    final p = projectOnGlobe(
+      latitude: sun.latitude,
+      longitude: sun.longitude,
+      centerLat: lat,
+      centerLon: lon,
+    );
+    final strength = ((p.z + 0.4) / 1.4).clamp(0.0, 1.0);
+    if (strength == 0) return;
+    final glowCenter = Offset(
+      center.dx + p.x * radius * 0.7,
+      center.dy - p.y * radius * 0.7,
+    );
+    final glowRadius = radius * 1.05;
+    canvas.save();
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: center, radius: radius)),
+    );
+    canvas.drawCircle(
+      glowCenter,
+      glowRadius,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            colors.primary.withValues(alpha: 0.16 * strength),
+            colors.primary.withValues(alpha: 0),
+          ],
+        ).createShader(Rect.fromCircle(center: glowCenter, radius: glowRadius)),
+    );
+    canvas.restore();
   }
 
   void _drawCountries(
