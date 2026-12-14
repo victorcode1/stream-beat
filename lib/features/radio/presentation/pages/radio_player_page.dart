@@ -9,6 +9,9 @@ import 'package:flow_music/features/radio/data/models/radio_station.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
 import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
+import 'package:flow_music/features/search/presentation/widgets/search_song.dart';
+import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
+import 'package:flow_music/features/song_recognition/presentation/widgets/song_recognition_view.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
 import 'package:flow_music/shared/widgets/playing_bars_indicator.dart';
 import 'package:flutter/material.dart';
@@ -64,6 +67,21 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (SongRecognitionService.supportsRadio)
+                    IconButton(
+                      tooltip: LocaleKeys.recognize_radio_song.tr(),
+                      icon: const Icon(Icons.graphic_eq_rounded),
+                      onPressed: () => showRadioRecognitionSheet(
+                        context,
+                        streamUrl: station.streamUrl,
+                        stationName: station.name,
+                        onSearch: (text) => showSearch(
+                          context: context,
+                          delegate: ViewSearchDelegate(searchImmediately: true),
+                          query: text,
+                        ),
+                      ),
+                    ),
                   IconButton(
                     tooltip: LocaleKeys.add_to_playlist.tr(),
                     icon: const Icon(Icons.playlist_add_rounded),
@@ -100,6 +118,7 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
                 : null,
           );
           final info = _StationInfo(
+            artUri: artUri,
             title: title,
             subtitle: subtitle,
             colors: colors,
@@ -118,19 +137,8 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
                   constraints: constraints,
                 );
               }
-              final heroHeight = math.min(
-                constraints.maxWidth * 1.1,
-                constraints.maxHeight * 0.62,
-              );
               return Stack(
                 children: [
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: heroHeight,
-                    child: _HeroArtwork(artUri: artUri, colors: colors),
-                  ),
                   SafeArea(
                     top: false,
                     child: Padding(
@@ -171,18 +179,22 @@ const double _wideBreakpoint = 840;
 /// Titulo, datos tecnicos y la insignia "En vivo" de la emisora.
 class _StationInfo extends StatelessWidget {
   const _StationInfo({
+    required this.artUri,
     required this.title,
     required this.subtitle,
     required this.colors,
     this.large = false,
   });
 
+  /// Imagen de la emisora; se muestra como avatar circular si existe.
+  final String artUri;
   final String title;
   final String subtitle;
   final ColorScheme colors;
   final bool large;
 
   _StationInfo asLarge() => _StationInfo(
+    artUri: artUri,
     title: title,
     subtitle: subtitle,
     colors: colors,
@@ -201,6 +213,8 @@ class _StationInfo extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (large) ...[_LiveBadge(colors: colors), const SizedBox(height: 18)],
+        if (!large && artUri.isNotEmpty)
+          _StationAvatar(artUri: artUri, colors: colors),
         Text(
           title,
           maxLines: 2,
@@ -255,18 +269,6 @@ class _WideLayout extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (artUri.isNotEmpty)
-          Opacity(
-            opacity: 0.35,
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-              child: Image.network(
-                artUri,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            ),
-          ),
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: RadialGradient(
@@ -286,8 +288,10 @@ class _WideLayout extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 48),
                 child: Row(
                   children: [
-                    _CoverCard(artUri: artUri, colors: colors, size: cover),
-                    const SizedBox(width: 56),
+                    if (artUri.isNotEmpty) ...[
+                      _CoverCard(artUri: artUri, colors: colors, size: cover),
+                      const SizedBox(width: 56),
+                    ],
                     Expanded(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -339,56 +343,57 @@ class _CoverCard extends StatelessWidget {
         ],
       ),
       clipBehavior: Clip.antiAlias,
-      child: artUri.isEmpty
-          ? _Placeholder(colors: colors)
-          : Image.network(
-              artUri,
-              fit: BoxFit.cover,
-              filterQuality: FilterQuality.medium,
-              errorBuilder: (_, _, _) => _Placeholder(colors: colors),
-            ),
+      child: Image.network(
+        artUri,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => _Placeholder(colors: colors),
+      ),
     );
   }
 }
 
-/// Portada a todo lo ancho, como el banner de Shazam: arriba un velo oscuro
-/// para que se lean la barra de estado y los botones, y abajo un degradado que
-/// la funde con la superficie donde van el titulo y los controles.
-class _HeroArtwork extends StatelessWidget {
-  const _HeroArtwork({required this.artUri, required this.colors});
+/// Imagen de la emisora en circulo, sobre el nombre. Si no carga no ocupa
+/// espacio: la pantalla queda con el fondo de particulas de la app.
+class _StationAvatar extends StatelessWidget {
+  const _StationAvatar({required this.artUri, required this.colors});
 
   final String artUri;
   final ColorScheme colors;
 
+  static const double _size = 76;
+
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        artUri.isEmpty
-            ? _Placeholder(colors: colors)
-            : Image.network(
-                artUri,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => _Placeholder(colors: colors),
+    return Image.network(
+      artUri,
+      width: _size,
+      height: _size,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      frameBuilder: (context, child, frame, loadedSync) {
+        if (frame == null && !loadedSync) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: colors.primary.withValues(alpha: 0.7),
+                width: 2,
               ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: const [0, 0.22, 0.5, 0.82, 1],
-              colors: [
-                Colors.black.withValues(alpha: 0.45),
-                Colors.black.withValues(alpha: 0),
-                colors.surface.withValues(alpha: 0),
-                colors.surface.withValues(alpha: 0.72),
-                colors.surface.withValues(alpha: 0.58),
+              boxShadow: [
+                BoxShadow(
+                  color: colors.primary.withValues(alpha: 0.35),
+                  blurRadius: 24,
+                ),
               ],
             ),
+            padding: const EdgeInsets.all(3),
+            child: ClipOval(child: child),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }

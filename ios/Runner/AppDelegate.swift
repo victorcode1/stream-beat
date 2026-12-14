@@ -6,6 +6,7 @@ import WebKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var backgroundTaskChannel: BackgroundTaskChannel?
   private var webCookiesChannel: WebCookiesChannel?
+  private var songRecognitionChannel: SongRecognitionChannel?
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
@@ -14,6 +15,9 @@ import WebKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WebCookiesChannel") {
       webCookiesChannel = WebCookiesChannel(messenger: registrar.messenger())
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SongRecognitionChannel") {
+      songRecognitionChannel = SongRecognitionChannel(messenger: registrar.messenger())
     }
   }
 }

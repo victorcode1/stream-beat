@@ -15,6 +15,7 @@ import 'package:flow_music/features/youtube_account/presentation/pages/youtube_m
 import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_home_shelves.dart';
 import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flow_music/features/radio/presentation/utils/play_radio_station.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -145,7 +146,12 @@ class HomeSuggestions extends ConsumerWidget {
           onTap: onSuggestionTap,
           onHistoryTap: (entry) {
             if (entry.kind == PlaybackHistoryKind.radio) {
-              context.go('/radio-map');
+              openRadioFromHistory(
+                context: context,
+                ref: ref,
+                entry: entry,
+                onNotFound: () => context.go('/radio-map'),
+              );
               return;
             }
             final suggestions = history

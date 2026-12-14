@@ -32,6 +32,7 @@ class MainActivity : AudioServiceActivity() {
             }
             result.success(isTelevision())
         }
+        SongRecognitionChannel(messenger)
     }
 
     private fun isTelevision(): Boolean {

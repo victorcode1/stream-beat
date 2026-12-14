@@ -14,6 +14,7 @@ import 'package:flow_music/features/search/data/search_history_repository.dart';
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_library_store.dart';
 import 'package:flow_music/shared/custom_info_version/provider/info_version.dart';
+import 'package:flow_music/features/song_recognition/data/recognized_songs_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -35,6 +36,7 @@ void main() async {
   await Hive.openBox(radioPlaylistsBoxName);
   await Hive.openBox(searchHistoryBoxName);
   await Hive.openBox(youtubeLibraryBoxName);
+  await Hive.openBox(recognizedSongsBoxName);
   await initFlowAudioHandler();
   // The autoplay cache is per-session. If a previous run left files behind
   // (e.g. crash before the detach lifecycle fired), drop them now so storage

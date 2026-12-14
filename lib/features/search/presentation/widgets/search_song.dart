@@ -6,19 +6,26 @@ import 'package:flow_music/features/search/data/search_history_repository.dart';
 import 'package:flow_music/features/search/presentation/controllers/search_history_controller.dart';
 import 'package:flow_music/features/search/presentation/pages/list_search.dart';
 import 'package:flow_music/features/search/presentation/widgets/youtube_music_search_extras.dart';
+import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
+import 'package:flow_music/features/song_recognition/presentation/widgets/song_recognition_view.dart';
 import 'package:flow_music/shared/voice_search/voice_search_button.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 class ViewSearchDelegate extends SearchDelegate<void> {
-  ViewSearchDelegate()
-    : super(
+  /// Con [searchImmediately], la busqueda abre directo en los resultados del
+  /// texto inicial (p. ej. una cancion reconocida).
+  ViewSearchDelegate({bool searchImmediately = false})
+    : _searchImmediately = searchImmediately,
+      super(
         searchFieldLabel: LocaleKeys.search_music_label.tr(),
         searchFieldStyle: const TextStyle(
           fontSize: 16,
           fontWeight: FontWeight.w400,
         ),
       );
+
+  bool _searchImmediately;
 
   @override
   ThemeData appBarTheme(BuildContext context) {
@@ -70,6 +77,18 @@ class ViewSearchDelegate extends SearchDelegate<void> {
   @override
   List<Widget> buildActions(BuildContext context) {
     return [
+      if (SongRecognitionService.supportsMicrophone)
+        IconButton(
+          tooltip: LocaleKeys.recognize_song.tr(),
+          icon: const Icon(Icons.graphic_eq_rounded),
+          onPressed: () => showMicrophoneRecognitionSheet(
+            context,
+            onSearch: (text) {
+              query = text;
+              showResults(context);
+            },
+          ),
+        ),
       VoiceSearchButton(
         onResult: (text) {
           query = text;
@@ -120,6 +139,12 @@ class ViewSearchDelegate extends SearchDelegate<void> {
 
   @override
   Widget buildSuggestions(BuildContext context) {
+    if (_searchImmediately) {
+      _searchImmediately = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) showResults(context);
+      });
+    }
     if (normalizeSearchQuery(query).isEmpty) {
       return _RecentSearches(
         onSelected: (recentQuery) {

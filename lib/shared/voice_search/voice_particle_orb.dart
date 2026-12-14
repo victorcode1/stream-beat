@@ -16,7 +16,7 @@ import 'package:flutter/scheduler.dart';
 ///
 /// Con «reducir movimiento» ([animate] en false) no corre el reloj: solo se
 /// repinta cuando cambia el volumen.
-class VoiceParticleOrb extends StatefulWidget {
+class VoiceParticleOrb extends StatelessWidget {
   const VoiceParticleOrb({
     super.key,
     required this.controller,
@@ -29,10 +29,42 @@ class VoiceParticleOrb extends StatefulWidget {
   final int particleCount;
 
   @override
-  State<VoiceParticleOrb> createState() => _VoiceParticleOrbState();
+  Widget build(BuildContext context) {
+    return ParticleOrb(
+      listenable: controller,
+      target: () => _targetFor(controller),
+      animate: animate,
+      particleCount: particleCount,
+    );
+  }
 }
 
-class _VoiceParticleOrbState extends State<VoiceParticleOrb>
+/// Hacia donde se mueve la esfera: [energy] la infla y ondula (0..1),
+/// [gather] la reune (0 dispersa, 1 esfera completa) y [dim] la apaga.
+typedef ParticleOrbTarget = ({double energy, double gather, double dim});
+
+/// Esfera de particulas que sigue el [target] cada vez que [listenable]
+/// avisa un cambio. La usan la busqueda por voz y el reconocimiento de
+/// canciones.
+class ParticleOrb extends StatefulWidget {
+  const ParticleOrb({
+    super.key,
+    required this.listenable,
+    required this.target,
+    this.animate = true,
+    this.particleCount = 1400,
+  });
+
+  final Listenable listenable;
+  final ParticleOrbTarget Function() target;
+  final bool animate;
+  final int particleCount;
+
+  @override
+  State<ParticleOrb> createState() => _ParticleOrbState();
+}
+
+class _ParticleOrbState extends State<ParticleOrb>
     with SingleTickerProviderStateMixin {
   late final _OrbCloud _cloud = _OrbCloud.generate(widget.particleCount);
   late final Ticker _ticker = createTicker(_onTick);
@@ -42,16 +74,18 @@ class _VoiceParticleOrbState extends State<VoiceParticleOrb>
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_onVoice);
+    widget.listenable.addListener(_onTarget);
+    _onTarget();
     _syncTicker();
   }
 
   @override
-  void didUpdateWidget(covariant VoiceParticleOrb oldWidget) {
+  void didUpdateWidget(covariant ParticleOrb oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onVoice);
-      widget.controller.addListener(_onVoice);
+    if (oldWidget.listenable != widget.listenable) {
+      oldWidget.listenable.removeListener(_onTarget);
+      widget.listenable.addListener(_onTarget);
+      _onTarget();
     }
     _syncTicker();
   }
@@ -65,8 +99,8 @@ class _VoiceParticleOrbState extends State<VoiceParticleOrb>
     }
   }
 
-  void _onVoice() {
-    _cloud.target = _targetFor(widget.controller);
+  void _onTarget() {
+    _cloud.target = widget.target();
     if (!widget.animate) {
       // Sin reloj, el cambio se aplica de golpe.
       _cloud
@@ -86,7 +120,7 @@ class _VoiceParticleOrbState extends State<VoiceParticleOrb>
 
   @override
   void dispose() {
-    widget.controller.removeListener(_onVoice);
+    widget.listenable.removeListener(_onTarget);
     _ticker.dispose();
     _frame.dispose();
     super.dispose();
@@ -110,9 +144,7 @@ class _VoiceParticleOrbState extends State<VoiceParticleOrb>
 }
 
 /// Hacia donde se mueve la esfera segun la fase de la busqueda.
-typedef _OrbTarget = ({double energy, double gather, double dim});
-
-_OrbTarget _targetFor(VoiceSearchController controller) {
+ParticleOrbTarget _targetFor(VoiceSearchController controller) {
   return switch (controller.phase) {
     VoiceSearchPhase.preparing => (energy: 0.0, gather: 0.55, dim: 0.0),
     VoiceSearchPhase.listening => (
@@ -164,7 +196,7 @@ class _OrbCloud {
   final List<Float32List> points;
   final List<int> counts;
 
-  _OrbTarget target = (energy: 0.0, gather: 0.55, dim: 0.0);
+  ParticleOrbTarget target = (energy: 0.0, gather: 0.55, dim: 0.0);
 
   /// Volumen suavizado: sube rapido al hablar y baja despacio.
   double energy = 0;

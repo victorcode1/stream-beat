@@ -21,6 +21,7 @@ import 'package:flow_music/features/radio/presentation/utils/play_radio_station.
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
 import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/shared/widgets/particle_sphere.dart';
+import 'package:flow_music/features/radio/presentation/pages/radio_player_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -632,6 +633,19 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     }
   }
 
+  /// Tocar una emisora abre su pantalla; si no era la que sonaba, empieza
+  /// a sonar. El boton de reproducir de la fila solo reproduce o pausa.
+  void _openStation(List<RadioStation> stations, int index) {
+    final station = stations[index];
+    if (!station.isPlayable) return;
+    if (_stationPlaybackId(station) != _playingStationUuid) {
+      unawaited(_toggleStation(stations, index));
+    }
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const RadioPlayerPage()));
+  }
+
   RadioStation? _activeStation(List<RadioStation> favoriteStations) {
     final id = _playingStationUuid;
     if (id == null || id.isEmpty) return null;
@@ -745,6 +759,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                       playerState: _playerState,
                       loadingStationId: _loadingStationId,
                       onStationTap: _toggleStation,
+                      onStationOpen: _openStation,
                       onFavoriteToggle: (station) async {
                         final added = await favoritesController.toggle(station);
                         if (!context.mounted) return;
@@ -1357,6 +1372,7 @@ class _StationsSheet extends StatefulWidget {
     required this.playerState,
     required this.loadingStationId,
     required this.onStationTap,
+    required this.onStationOpen,
     required this.onFavoriteToggle,
     required this.onAddToPlaylist,
     required this.onCountrySelected,
@@ -1383,6 +1399,9 @@ class _StationsSheet extends StatefulWidget {
   final PlayerState playerState;
   final String? loadingStationId;
   final void Function(List<RadioStation> stations, int index) onStationTap;
+
+  /// Abre la pantalla de la emisora (y la pone a sonar si hace falta).
+  final void Function(List<RadioStation> stations, int index) onStationOpen;
   final ValueChanged<RadioStation> onFavoriteToggle;
   final ValueChanged<RadioStation> onAddToPlaylist;
   final ValueChanged<RadioCountry> onCountrySelected;
@@ -1700,7 +1719,7 @@ class _StationsSheetState extends State<_StationsSheet> {
             _DiscoverySections(
               stations: widget.stations,
               favoriteStations: widget.favoriteStations,
-              onStationTap: widget.onStationTap,
+              onStationTap: widget.onStationOpen,
             ),
           if (active != null) ...[
             const SizedBox(height: 8),
@@ -1708,15 +1727,8 @@ class _StationsSheetState extends State<_StationsSheet> {
               station: active,
               isPlaying: widget.playerState == PlayerState.playing,
               isLoading: widget.loadingStationId == _stationPlaybackId(active),
-              onTap: () {
-                final queue = _filteredStations;
-                final index = queue.indexOf(active);
-                if (index >= 0) {
-                  widget.onStationTap(queue, index);
-                } else {
-                  widget.onStationTap([active], 0);
-                }
-              },
+              onTap: () => _onActive(active, widget.onStationTap),
+              onOpen: () => _onActive(active, widget.onStationOpen),
             ),
           ],
           if (widget.isLoading) ...[
@@ -1769,6 +1781,19 @@ class _StationsSheetState extends State<_StationsSheet> {
     );
   }
 
+  void _onActive(
+    RadioStation active,
+    void Function(List<RadioStation> stations, int index) action,
+  ) {
+    final queue = _filteredStations;
+    final index = queue.indexOf(active);
+    if (index >= 0) {
+      action(queue, index);
+    } else {
+      action([active], 0);
+    }
+  }
+
   Widget _buildStation(List<RadioStation> stations, int index) {
     final station = stations[index];
     final id = _stationPlaybackId(station);
@@ -1780,6 +1805,7 @@ class _StationsSheetState extends State<_StationsSheet> {
       isLoading: id == widget.loadingStationId,
       isFavorite: _isFavorite(station),
       onTap: () => widget.onStationTap(stations, index),
+      onOpen: () => widget.onStationOpen(stations, index),
       onFavoriteToggle: () => widget.onFavoriteToggle(station),
       onAddToPlaylist: () => widget.onAddToPlaylist(station),
     );
@@ -2041,12 +2067,18 @@ class _NowPlayingStationCard extends StatelessWidget {
     required this.isPlaying,
     required this.isLoading,
     required this.onTap,
+    required this.onOpen,
   });
 
   final RadioStation station;
   final bool isPlaying;
   final bool isLoading;
+
+  /// Boton de reproducir o pausar.
   final VoidCallback onTap;
+
+  /// Toque en la tarjeta: abre la pantalla de la emisora.
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -2058,7 +2090,7 @@ class _NowPlayingStationCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
+        onTap: onOpen,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -2316,6 +2348,7 @@ class _MapStationTile extends StatelessWidget {
     required this.isLoading,
     required this.isFavorite,
     required this.onTap,
+    required this.onOpen,
     required this.onFavoriteToggle,
     required this.onAddToPlaylist,
   });
@@ -2325,7 +2358,12 @@ class _MapStationTile extends StatelessWidget {
   final bool isPlaying;
   final bool isLoading;
   final bool isFavorite;
+
+  /// Boton de reproducir o pausar.
   final VoidCallback onTap;
+
+  /// Toque en la fila: abre la pantalla de la emisora.
+  final VoidCallback onOpen;
   final VoidCallback onFavoriteToggle;
   final VoidCallback onAddToPlaylist;
 
@@ -2341,7 +2379,7 @@ class _MapStationTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
+        onTap: onOpen,
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),

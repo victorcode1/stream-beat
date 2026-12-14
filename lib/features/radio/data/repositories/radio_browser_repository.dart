@@ -53,6 +53,17 @@ class RadioBrowserRepository {
     });
   }
 
+  /// La emisora con ese UUID, o `null` si Radio Browser ya no la tiene.
+  Future<RadioStation?> stationByUuid(String uuid) async {
+    final id = uuid.trim();
+    if (id.isEmpty) return null;
+    final stations = await _getStations(
+      '/json/stations/byuuid/${Uri.encodeComponent(id)}',
+      const {},
+    );
+    return stations.firstOrNull;
+  }
+
   Future<List<RadioTag>> topTags({int limit = 16}) async {
     final data = await _getList('/json/tags', {
       'order': 'stationcount',

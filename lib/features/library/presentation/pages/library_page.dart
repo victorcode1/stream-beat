@@ -25,6 +25,7 @@ import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_ac
 import 'package:flow_music/features/radio/presentation/widgets/radio_station_tile.dart';
 import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_music_library_section.dart';
 import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
+import 'package:flow_music/features/song_recognition/presentation/widgets/recognized_songs_section.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -239,6 +240,8 @@ class _LibraryPageState extends ConsumerState<LibraryPage> {
                   // cookie de sesion, asi que en web no se ofrece.
                   if (youtubeAccountAvailable)
                     YouTubeMusicLibrarySection(index: 5, query: query),
+                  const SizedBox(height: 28),
+                  RecognizedSongsSection(index: 6, query: query),
                   const SizedBox(height: 28),
                   LibrarySectionHeader(
                     title: LocaleKeys.favorite_stations.tr(),

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>StreamBeat uses your microphone when you search by voice.</string>
+	<string>StreamBeat uses your microphone when you search by voice or identify a song playing around you.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>StreamBeat converts your voice into text to run your search.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

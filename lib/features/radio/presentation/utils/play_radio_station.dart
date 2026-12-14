@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
+import 'package:flow_music/features/history/data/playback_history_entry.dart';
 import 'package:flow_music/features/history/presentation/controllers/playback_history_controller.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
 import 'package:flow_music/features/radio/data/repositories/radio_browser_repository.dart';
+import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
+import 'package:flow_music/features/radio/presentation/pages/radio_player_page.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -31,6 +36,66 @@ Future<void> playRadioStation({
     controller.enqueue([station], 0);
   }
   await _resolveAndPlay(context: context, ref: ref, station: station);
+}
+
+/// Abre la pantalla de una emisora del historial y la pone a sonar.
+///
+/// El historial solo guarda el id (UUID o URL de la señal), asi que la
+/// emisora se busca en favoritas, luego en Radio Browser, y si el id es una
+/// URL se arma con ella. Si no aparece, se abre la pestaña Radios.
+Future<void> openRadioFromHistory({
+  required BuildContext context,
+  required WidgetRef ref,
+  required PlaybackHistoryEntry entry,
+  required VoidCallback onNotFound,
+}) async {
+  final station = await findHistoryStation(
+    ref.read(radioFavoritesControllerProvider),
+    entry,
+    lookup: RadioBrowserRepository().stationByUuid,
+  );
+  if (!context.mounted) return;
+  if (station == null || !station.isPlayable) {
+    onNotFound();
+    return;
+  }
+  final playing = flowAudioHandler.mediaItem.value?.id;
+  if (playing != entry.id) {
+    unawaited(playRadioStation(context: context, ref: ref, station: station));
+  }
+  await Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const RadioPlayerPage()));
+}
+
+/// Emisora para una entrada del historial: favoritas, Radio Browser o la URL
+/// guardada como id.
+Future<RadioStation?> findHistoryStation(
+  List<RadioStation> favorites,
+  PlaybackHistoryEntry entry, {
+  required Future<RadioStation?> Function(String uuid) lookup,
+}) async {
+  final id = entry.id.trim();
+  if (id.isEmpty) return null;
+  for (final station in favorites) {
+    if (station.stationUuid == id || station.streamUrl == id) return station;
+  }
+  final isUrl = id.startsWith('http://') || id.startsWith('https://');
+  if (!isUrl) {
+    try {
+      final found = await lookup(id);
+      if (found != null) return found;
+    } catch (error) {
+      debugPrint('Could not look up radio station $id: $error');
+    }
+    return null;
+  }
+  return RadioStation.fromJson({
+    'name': entry.title,
+    'url': id,
+    'country': entry.subtitle,
+    'favicon': entry.thumbnailUrl,
+  });
 }
 
 /// Avanza a la siguiente emisora de la cola y la reproduce.
