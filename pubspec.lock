@@ -809,10 +809,10 @@ packages:
     dependency: "direct main"
     description:
       name: internet_connection_monitor
-      sha256: ebce84caaa22f326580dc9c292385ea751b2231d87144769d1a7e015f648eba1
+      sha256: f8e995e22df20746fc2ee3ed3e0d2d6f7b857feffaea74f008c2be66fc9d54b6
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.2"
+    version: "0.1.4"
   intl:
     dependency: "direct main"
     description:
