@@ -18,12 +18,16 @@ class ParticleOrb extends StatefulWidget {
     required this.target,
     this.animate = true,
     this.particleCount = 1400,
+    this.dotScale = 1,
   });
 
   final Listenable listenable;
   final ParticleOrbTarget Function() target;
   final bool animate;
   final int particleCount;
+
+  /// Tamano de cada particula; en pantallas grandes conviene mas de 1.
+  final double dotScale;
 
   @override
   State<ParticleOrb> createState() => _ParticleOrbState();
@@ -101,6 +105,7 @@ class _ParticleOrbState extends State<ParticleOrb>
           repaint: _frame,
           accent: colors.primary,
           dot: Color.lerp(colors.onSurface, colors.primary, 0.18)!,
+          dotScale: widget.dotScale,
         ),
         size: Size.infinite,
       ),
@@ -175,6 +180,7 @@ class _OrbPainter extends CustomPainter {
     required Listenable repaint,
     required this.accent,
     required this.dot,
+    this.dotScale = 1,
   }) : super(repaint: repaint);
 
   static const bands = 4;
@@ -185,6 +191,7 @@ class _OrbPainter extends CustomPainter {
   final _OrbCloud cloud;
   final Color accent;
   final Color dot;
+  final double dotScale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -255,7 +262,8 @@ class _OrbPainter extends CustomPainter {
         ..color = (isAccent ? accentNow : grey).withValues(
           alpha: (_bandAlpha[depthBand] * fade * boost).clamp(0.0, 1.0),
         )
-        ..strokeWidth = _bandSize[depthBand] * (isAccent ? 1.2 + energy : 1);
+        ..strokeWidth =
+            _bandSize[depthBand] * (isAccent ? 1.2 + energy : 1) * dotScale;
       canvas.drawRawPoints(
         PointMode.points,
         Float32List.sublistView(cloud.points[b], 0, counts[b] * 2),

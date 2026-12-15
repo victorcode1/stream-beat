@@ -149,6 +149,68 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
           final subtitle = item?.artist ?? _stationSubtitle(station);
           final artUri = item?.artUri?.toString() ?? station?.artworkUrl ?? '';
 
+          final wide = useFlowWideLayout(context);
+          final globe = _CountryGlobe(
+            station: station,
+            onStationSelected: (stations, index) => playRadioStation(
+              context: context,
+              ref: ref,
+              station: stations[index],
+              queue: stations,
+              index: index,
+            ),
+          );
+          final info = <Widget>[
+            if (artUri.isNotEmpty)
+              // En escritorio y web el logo va encima del nombre,
+              // alineado con el; en el telefono, centrado.
+              Align(
+                alignment: wide
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.center,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: wide ? 14 : 0),
+                  child: _StationAvatar(artUri: artUri, colors: colors),
+                ),
+              ),
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.6,
+              ),
+            ),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _LiveBadge(colors: colors),
+                if (station != null &&
+                    flowMix.ownsQueue(radioQueue.stations) &&
+                    flowMix.contains(station)) ...[
+                  const SizedBox(width: 8),
+                  _FlowMixFeedbackButton(
+                    station: station,
+                    hasNext: radioQueue.hasNext,
+                  ),
+                ],
+              ],
+            ),
+          ];
           return Stack(
             children: [
               SafeArea(
@@ -162,73 +224,36 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
                         height:
                             MediaQuery.paddingOf(context).top + kToolbarHeight,
                       ),
-                      Expanded(
-                        child: _CountryGlobe(
-                          station: station,
-                          onStationSelected: (stations, index) =>
-                              playRadioStation(
-                                context: context,
-                                ref: ref,
-                                station: stations[index],
-                                queue: stations,
-                                index: index,
+                      if (wide)
+                        // Escritorio y web: el planeta ocupa todo el alto y
+                        // la emisora va encima, abajo a la izquierda.
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              Positioned.fill(child: globe),
+                              Align(
+                                alignment: AlignmentDirectional.bottomStart,
+                                // Ancho limitado para no tapar el planeta.
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 440,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: info,
+                                  ),
+                                ),
                               ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (artUri.isNotEmpty)
-                        // En escritorio y web el logo va encima del nombre,
-                        // alineado con el; en el telefono, centrado.
-                        Align(
-                          alignment: useFlowWideLayout(context)
-                              ? AlignmentDirectional.centerStart
-                              : AlignmentDirectional.center,
-                          child: Padding(
-                            padding: EdgeInsets.only(
-                              bottom: useFlowWideLayout(context) ? 14 : 0,
-                            ),
-                            child: _StationAvatar(
-                              artUri: artUri,
-                              colors: colors,
-                            ),
+                            ],
                           ),
-                        ),
-                      Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -0.6,
-                        ),
-                      ),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                        )
+                      else ...[
+                        Expanded(child: globe),
+                        const SizedBox(height: 12),
+                        ...info,
                       ],
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          _LiveBadge(colors: colors),
-                          if (station != null &&
-                              flowMix.ownsQueue(radioQueue.stations) &&
-                              flowMix.contains(station)) ...[
-                            const SizedBox(width: 8),
-                            _FlowMixFeedbackButton(
-                              station: station,
-                              hasNext: radioQueue.hasNext,
-                            ),
-                          ],
-                        ],
-                      ),
                       const SizedBox(height: 28),
                       _Controls(
                         hasNext: radioQueue.hasNext,

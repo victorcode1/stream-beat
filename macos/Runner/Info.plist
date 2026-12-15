@@ -10,6 +10,11 @@
 	<string>StreamBeat uses your location to show nearby stations and suggest content from your country.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>StreamBeat uses your location while the app is open to suggest stations from your country.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.music</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

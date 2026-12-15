@@ -7,6 +7,7 @@ import 'package:flow_music/features/song_recognition/data/recognized_songs_repos
 import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
 import 'package:flow_music/features/song_recognition/presentation/controllers/recognized_songs_controller.dart';
 import 'package:flow_music/features/song_recognition/presentation/controllers/song_recognition_controller.dart';
+import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/shared/widgets/particle_orb.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -179,6 +180,52 @@ class _SongRecognitionViewState extends ConsumerState<SongRecognitionView> {
                 builder: (context, _) {
                   final phase = _controller.phase;
                   final found = phase == SongRecognitionPhase.found;
+                  final wide = useFlowWideLayout(context);
+                  Widget orb({
+                    required double maxWidth,
+                    required double dotScale,
+                  }) => AnimatedScale(
+                    // Al encontrarla, la esfera se recoge para dejar sitio a
+                    // la cancion.
+                    scale: found ? 0.62 : 1,
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutCubic,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxWidth),
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: ParticleOrb(
+                          listenable: Listenable.merge([_controller, _beat]),
+                          target: _orbTarget,
+                          animate: animate,
+                          dotScale: dotScale,
+                        ),
+                      ),
+                    ),
+                  );
+                  final details = Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      child: KeyedSubtree(
+                        key: ValueKey(phase),
+                        child: switch (phase) {
+                          SongRecognitionPhase.listening => _Listening(
+                            text: widget.listeningText,
+                            hint: widget.hint,
+                          ),
+                          SongRecognitionPhase.found => _Found(
+                            song: _controller.song!,
+                            onRetry: _controller.start,
+                          ),
+                          SongRecognitionPhase.failed => _Failed(
+                            failure: _controller.failure!,
+                            onRetry: _controller.start,
+                          ),
+                        },
+                      ),
+                    ),
+                  );
                   return Column(
                     children: [
                       Align(
@@ -195,56 +242,38 @@ class _SongRecognitionViewState extends ConsumerState<SongRecognitionView> {
                         ),
                       ),
                       Expanded(
-                        flex: 6,
-                        child: Center(
-                          child: AnimatedScale(
-                            // Al encontrarla, la esfera se recoge para dejar
-                            // sitio a la cancion.
-                            scale: found ? 0.62 : 1,
-                            duration: const Duration(milliseconds: 450),
-                            curve: Curves.easeOutCubic,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 420),
-                              child: AspectRatio(
-                                aspectRatio: 1,
-                                child: ParticleOrb(
-                                  listenable: Listenable.merge([
-                                    _controller,
-                                    _beat,
-                                  ]),
-                                  target: _orbTarget,
-                                  animate: animate,
+                        child: wide
+                            // Escritorio y web: esfera y texto juntos en el
+                            // centro de la pantalla.
+                            ? Center(
+                                child: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      orb(maxWidth: 480, dotScale: 1.7),
+                                      const SizedBox(height: 12),
+                                      ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 560,
+                                          minHeight: 200,
+                                        ),
+                                        child: details,
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                              )
+                            : Column(
+                                children: [
+                                  Expanded(
+                                    flex: 6,
+                                    child: Center(
+                                      child: orb(maxWidth: 420, dotScale: 1),
+                                    ),
+                                  ),
+                                  Expanded(flex: 5, child: details),
+                                ],
                               ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        flex: 5,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 300),
-                            child: KeyedSubtree(
-                              key: ValueKey(phase),
-                              child: switch (phase) {
-                                SongRecognitionPhase.listening => _Listening(
-                                  text: widget.listeningText,
-                                  hint: widget.hint,
-                                ),
-                                SongRecognitionPhase.found => _Found(
-                                  song: _controller.song!,
-                                  onRetry: _controller.start,
-                                ),
-                                SongRecognitionPhase.failed => _Failed(
-                                  failure: _controller.failure!,
-                                  onRetry: _controller.start,
-                                ),
-                              },
-                            ),
-                          ),
-                        ),
                       ),
                     ],
                   );
