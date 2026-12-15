@@ -6,6 +6,14 @@
 	<string>StreamBeat uses your microphone when you search by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>StreamBeat converts your voice into text to run your search.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>StreamBeat uses your location to show nearby stations and suggest content from your country.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>StreamBeat uses your location while the app is open to suggest stations from your country.</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.music</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>

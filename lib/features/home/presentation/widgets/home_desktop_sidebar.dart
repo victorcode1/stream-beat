@@ -4,6 +4,10 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+/// Version instalada, leida una sola vez.
+final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
 
 /// Sidebar fija para la variante desktop del home.
 class HomeDesktopSidebar extends ConsumerWidget {
@@ -75,10 +79,13 @@ class HomeDesktopSidebar extends ConsumerWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        'v0.1.0',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
+                      child: FutureBuilder<PackageInfo>(
+                        future: _packageInfo,
+                        builder: (context, snapshot) => Text(
+                          snapshot.hasData ? 'v${snapshot.data!.version}' : '',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
