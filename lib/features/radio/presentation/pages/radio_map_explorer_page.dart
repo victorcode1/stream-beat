@@ -168,6 +168,11 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   /// A donde mira el planeta de particulas: sigue a la camara del mapa, que
   /// queda oculto y solo decide que paises cargar.
   GlobePoint? _globeFocus;
+
+  /// Ubicacion del usuario (si dio permiso) y su pais, para marcarlo en el
+  /// planeta y llevarlo alli con un boton.
+  GlobePoint? _userLocation;
+  RadioCountry? _userCountry;
   List<RadioCountry> _visibleCountries = const [];
   List<RadioCountry> _markerCountries = const [];
   List<RadioCountry> _countryCatalog = radioCountries;
@@ -254,13 +259,42 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     if (!mounted) return;
 
     if (location.isResolved) {
+      setState(() {
+        _userLocation = (
+          latitude: location.latitude!,
+          longitude: location.longitude!,
+        );
+      });
       _mapController.move(
         LatLng(location.latitude!, location.longitude!),
         _locationZoom,
       );
+      unawaited(_resolveUserCountry(location.latitude!, location.longitude!));
     }
 
     _loadCountriesForCamera(_mapController.camera, force: true);
+  }
+
+  Future<void> _resolveUserCountry(double latitude, double longitude) async {
+    final resolved = await _locationService.countryAt(latitude, longitude);
+    final code = resolved.countryCode;
+    if (!mounted || code == null) return;
+    final country = findRadioCountryByCode(code);
+    if (country != null) setState(() => _userCountry = country);
+  }
+
+  /// Boton "mi pais": abre las emisoras del pais del usuario o, si no se
+  /// sabe cual es, al menos gira el planeta hacia el.
+  void _goToMyLocation() {
+    final country = _userCountry;
+    if (country != null) {
+      unawaited(_selectCountry(country));
+      return;
+    }
+    final me = _userLocation;
+    if (me == null) return;
+    setState(() => _globeFocus = me);
+    _mapController.move(LatLng(me.latitude, me.longitude), _locationZoom);
   }
 
   Future<void> _showLocationAccessPrompt(LocationAccessStatus status) async {
@@ -755,6 +789,34 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                           ),
                         ),
                       );
+                      // "Mi pais" va junto a "Volver al mundo", con el
+                      // mismo estilo; solo si hay permiso de ubicacion.
+                      final actions = Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_userLocation != null)
+                            TextButton.icon(
+                              onPressed: _goToMyLocation,
+                              icon: const Icon(
+                                Icons.my_location_rounded,
+                                color: Color(0xFF3D8BFF),
+                              ),
+                              label: Text(
+                                _userCountry == null
+                                    ? LocaleKeys.radio_map_my_country.tr()
+                                    : '${radioCountryFlag(_userCountry!.code)} '
+                                          '${_userCountry!.name}',
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: colors.primary,
+                                textStyle: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          resetButton,
+                        ],
+                      );
                       if (constraints.maxWidth < 560) {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -762,7 +824,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                             title,
                             Align(
                               alignment: Alignment.centerRight,
-                              child: resetButton,
+                              child: actions,
                             ),
                           ],
                         );
@@ -770,7 +832,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                       return Row(
                         children: [
                           Expanded(child: title),
-                          resetButton,
+                          actions,
                         ],
                       );
                     },
@@ -829,6 +891,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                                                 moveMap: false,
                                               ),
                                           onViewChanged: _onGlobeMoved,
+                                          userLocation: _userLocation,
                                         ),
                                       ),
                                     ],

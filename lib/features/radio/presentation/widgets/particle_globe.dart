@@ -39,6 +39,7 @@ class ParticleGlobe extends StatefulWidget {
     this.focus,
     this.onViewChanged,
     this.autoRotate = true,
+    this.userLocation,
   });
 
   final List<RadioCountry> countries;
@@ -54,6 +55,10 @@ class ParticleGlobe extends StatefulWidget {
 
   /// Giro lento cuando nadie lo toca.
   final bool autoRotate;
+
+  /// Donde esta el usuario, si dio permiso de ubicacion: se marca con un
+  /// punto azul.
+  final GlobePoint? userLocation;
 
   @override
   State<ParticleGlobe> createState() => _ParticleGlobeState();
@@ -389,6 +394,7 @@ class _GlobePainter extends CustomPainter {
     );
     _drawPoints(canvas, points.land, center, radius, lat, lon, time, sun, true);
     _drawCountries(canvas, center, radius, lat, lon, time);
+    _drawUserLocation(canvas, center, radius, lat, lon, time);
   }
 
   void _drawPoints(
@@ -553,6 +559,49 @@ class _GlobePainter extends CustomPainter {
       hits.add((country: item.country, at: item.at));
     }
     state._hits = hits;
+  }
+
+  /// Color de "estas aqui", el mismo que usan los mapas del sistema.
+  static const _userLocationColor = Color(0xFF3D8BFF);
+
+  /// Punto azul con una onda que se expande sobre la ubicacion del usuario.
+  void _drawUserLocation(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double lat,
+    double lon,
+    double time,
+  ) {
+    final me = state.widget.userLocation;
+    if (me == null) return;
+    final p = projectOnGlobe(
+      latitude: me.latitude,
+      longitude: me.longitude,
+      centerLat: lat,
+      centerLon: lon,
+    );
+    if (p.z <= 0.1) return;
+    final at = Offset(center.dx + p.x * radius, center.dy - p.y * radius);
+    final fade = ((p.z - 0.1) / 0.3).clamp(0.0, 1.0);
+    final wave = (time * 0.7) % 1.0;
+    canvas
+      ..drawCircle(
+        at,
+        5 + 14 * wave,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..color = _userLocationColor.withValues(
+            alpha: (1 - wave) * 0.8 * fade,
+          ),
+      )
+      ..drawCircle(at, 6, Paint()..color = Colors.white.withValues(alpha: fade))
+      ..drawCircle(
+        at,
+        4.2,
+        Paint()..color = _userLocationColor.withValues(alpha: fade),
+      );
   }
 
   void _drawFlag(

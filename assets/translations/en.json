@@ -170,6 +170,7 @@
   "radio_map_loading": "Searching stations...",
   "radio_map_available": "Available stations",
   "radio_map_show_stations": "Show stations",
+  "radio_map_my_country": "My country",
   "radio_map_empty": "No stations found in this area",
   "radio_map_error": "Error loading stations",
   "radio_map_retry": "Try again",

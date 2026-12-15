@@ -170,6 +170,7 @@
   "radio_map_loading": "Buscando emisoras...",
   "radio_map_available": "Emisoras disponibles",
   "radio_map_show_stations": "Ver emisoras",
+  "radio_map_my_country": "Mi país",
   "radio_map_empty": "No encontramos emisoras en esta zona",
   "radio_map_error": "Error al cargar emisoras",
   "radio_map_retry": "Intentar nuevamente",

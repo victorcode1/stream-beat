@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/theme/player_dark_theme.dart';
 import 'package:flow_music/core/audio/audio_playing_provider.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
@@ -176,8 +177,21 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
                       ),
                       const SizedBox(height: 12),
                       if (artUri.isNotEmpty)
-                        Center(
-                          child: _StationAvatar(artUri: artUri, colors: colors),
+                        // En escritorio y web el logo va encima del nombre,
+                        // alineado con el; en el telefono, centrado.
+                        Align(
+                          alignment: useFlowWideLayout(context)
+                              ? AlignmentDirectional.centerStart
+                              : AlignmentDirectional.center,
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              bottom: useFlowWideLayout(context) ? 14 : 0,
+                            ),
+                            child: _StationAvatar(
+                              artUri: artUri,
+                              colors: colors,
+                            ),
+                          ),
                         ),
                       Text(
                         title,

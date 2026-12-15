@@ -174,6 +174,7 @@ abstract class LocaleKeys {
   static const radio_map_loading = 'radio_map_loading';
   static const radio_map_available = 'radio_map_available';
   static const radio_map_show_stations = 'radio_map_show_stations';
+  static const radio_map_my_country = 'radio_map_my_country';
   static const radio_map_empty = 'radio_map_empty';
   static const radio_map_error = 'radio_map_error';
   static const radio_map_retry = 'radio_map_retry';

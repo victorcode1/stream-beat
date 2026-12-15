@@ -126,10 +126,21 @@ class LocationService {
     try {
       final location = await resolveLocation(timeLimit: timeLimit);
       if (!location.isResolved) return const ResolvedCountry();
+      return await countryAt(location.latitude!, location.longitude!);
+    } catch (error, stackTrace) {
+      debugPrint('LocationService.resolveCountry failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      return const ResolvedCountry();
+    }
+  }
 
+  /// Pais de unas coordenadas ya conocidas (reverse geocoding). Devuelve un
+  /// [ResolvedCountry] vacio si no se puede saber; nunca lanza.
+  Future<ResolvedCountry> countryAt(double latitude, double longitude) async {
+    try {
       final placemarks = await _geocoding.placemarkFromCoordinates(
-        location.latitude!,
-        location.longitude!,
+        latitude,
+        longitude,
       );
       if (placemarks.isEmpty) return const ResolvedCountry();
 
@@ -140,7 +151,7 @@ class LocationService {
 
       return ResolvedCountry(countryCode: code, countryName: name);
     } catch (error, stackTrace) {
-      debugPrint('LocationService.resolveCountry failed: $error');
+      debugPrint('LocationService.countryAt failed: $error');
       debugPrintStack(stackTrace: stackTrace);
       return const ResolvedCountry();
     }
