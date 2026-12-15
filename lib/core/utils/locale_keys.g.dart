@@ -197,6 +197,7 @@ abstract class LocaleKeys {
   static const radio_map_error = 'radio_map_error';
   static const radio_map_retry = 'radio_map_retry';
   static const radio_map_back_world = 'radio_map_back_world';
+  static const radio_map_my_country = 'radio_map_my_country';
   static const radio_map_choose_country = 'radio_map_choose_country';
   static const radio_map_all_countries = 'radio_map_all_countries';
   static const radio_map_filters = 'radio_map_filters';

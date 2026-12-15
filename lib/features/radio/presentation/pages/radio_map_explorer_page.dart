@@ -32,6 +32,9 @@ import 'package:latlong2/latlong.dart';
 const String _naturalEarthMapAsset =
     'assets/maps/ne_110m_admin_0_countries.geojson';
 
+/// Color de "estas aqui", igual que el punto del planeta.
+const _userLocationColor = Color(0xFF3D8BFF);
+
 class _WorldPolygon {
   const _WorldPolygon({required this.points, required this.holes});
 
@@ -170,6 +173,11 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   /// queda oculto y solo decide que paises cargar.
   GlobePoint? _globeFocus;
 
+  /// Ubicacion del usuario (si dio permiso) y su pais, para marcarlo en el
+  /// planeta y llevarlo alli con un boton.
+  GlobePoint? _userLocation;
+  RadioCountry? _userCountry;
+
   /// El usuario movio el mapa o eligio un pais: solo entonces tiene sentido
   /// el boton «Volver al mundo», que se oculta solo al volver.
   bool _awayFromWorld = false;
@@ -256,13 +264,39 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     if (!mounted) return;
 
     if (location.isResolved) {
+      setState(() {
+        _userLocation = (
+          latitude: location.latitude!,
+          longitude: location.longitude!,
+        );
+      });
       _mapController.move(
         LatLng(location.latitude!, location.longitude!),
         locationZoom,
       );
+      unawaited(_resolveUserCountry(location.latitude!, location.longitude!));
     }
 
     _loadCountriesForCamera(_mapController.camera, force: true);
+  }
+
+  Future<void> _resolveUserCountry(double latitude, double longitude) async {
+    final resolved = await _locationService.countryAt(latitude, longitude);
+    final code = resolved.countryCode;
+    if (!mounted || code == null) return;
+    final country = findRadioCountryByCode(code);
+    if (country != null) setState(() => _userCountry = country);
+  }
+
+  /// Boton "mi pais": abre las emisoras del pais del usuario o, si no se
+  /// sabe cual es, al menos gira el planeta hacia el.
+  void _goToMyLocation(double zoom) {
+    final country = _userCountry;
+    if (country != null) return _openCountry(country);
+    final me = _userLocation;
+    if (me == null) return;
+    setState(() => _globeFocus = me);
+    _mapController.move(LatLng(me.latitude, me.longitude), zoom);
   }
 
   Future<void> _showLocationAccessPrompt(LocationAccessStatus status) async {
@@ -823,6 +857,10 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     final initialZoom = largerGlobe ? _desktopInitialZoom : _initialZoom;
     final locationZoom = largerGlobe ? _desktopLocationZoom : _locationZoom;
     final resetLabel = LocaleKeys.radio_map_back_world.tr();
+    final myCountry = _userCountry;
+    final myCountryLabel = myCountry == null
+        ? LocaleKeys.radio_map_my_country.tr()
+        : '${radioCountryFlag(myCountry.code)} ${myCountry.name}';
     final VoidCallback? resetWorld = _isMapReady
         ? () => _resetWorld(initialZoom)
         : null;
@@ -843,6 +881,26 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                   ),
                 ),
               ),
+              // "Mi pais", con el mismo formato que "Volver al mundo"; solo
+              // si hay permiso de ubicacion.
+              if (_userLocation != null)
+                wide
+                    ? TextButton.icon(
+                        onPressed: () => _goToMyLocation(locationZoom),
+                        icon: const Icon(
+                          Icons.my_location_rounded,
+                          color: _userLocationColor,
+                        ),
+                        label: Text(myCountryLabel),
+                      )
+                    : IconButton(
+                        onPressed: () => _goToMyLocation(locationZoom),
+                        icon: const Icon(
+                          Icons.my_location_rounded,
+                          color: _userLocationColor,
+                        ),
+                        tooltip: myCountryLabel,
+                      ),
               // Conserva su hueco para que el titulo no salte al aparecer.
               IgnorePointer(
                 ignoring: !_awayFromWorld,
@@ -903,6 +961,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                             focus: _globeFocus,
                             onCountrySelected: _openCountry,
                             onViewChanged: _onGlobeMoved,
+                            userLocation: _userLocation,
                           ),
                         ),
                       ],
