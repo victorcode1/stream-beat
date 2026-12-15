@@ -23,7 +23,7 @@ class HomeDesktopSidebar extends ConsumerWidget {
     return Container(
       width: 232,
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLowest,
+        color: colors.surface.withValues(alpha: 0.55),
         border: Border(right: BorderSide(color: colors.outlineVariant)),
       ),
       child: SafeArea(

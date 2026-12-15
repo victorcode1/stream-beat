@@ -22,12 +22,14 @@
 
 /* Begin PBXBuildFile section */
 		17D99C6C7535ECCF1E08887B /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3637BC73275F4125102AA4BA /* Pods_RunnerTests.framework */; };
+		20C9DC01E564C8D5AB246D8A /* SongRecognitionChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45422330796CEF9F7A130A84 /* SongRecognitionChannel.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
 		33CC10F32044A3C60003C045 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F22044A3C60003C045 /* Assets.xcassets */; };
 		33CC10F62044A3C60003C045 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = 33CC10F42044A3C60003C045 /* MainMenu.xib */; };
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
+		68D99A201687B0BE547A01A1 /* ShazamKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 477954AB54645C8BEC3901F7 /* ShazamKit.framework */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		E9F38EF3B30D6E6036597971 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 58763591D4626D794E5A9099 /* Pods_Runner.framework */; };
 /* End PBXBuildFile section */
@@ -81,6 +83,8 @@
 		33E51914231749380026EE4D /* Release.entitlements */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.entitlements; path = Release.entitlements; sourceTree = "<group>"; };
 		33E5194F232828860026EE4D /* AppInfo.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = AppInfo.xcconfig; sourceTree = "<group>"; };
 		3637BC73275F4125102AA4BA /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		45422330796CEF9F7A130A84 /* SongRecognitionChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SongRecognitionChannel.swift; path = ../../ios/Runner/SongRecognitionChannel.swift; sourceTree = "<group>"; };
+		477954AB54645C8BEC3901F7 /* ShazamKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ShazamKit.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/ShazamKit.framework; sourceTree = DEVELOPER_DIR; };
 		55262E296C131945335375B2 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		58763591D4626D794E5A9099 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -107,6 +111,7 @@
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				E9F38EF3B30D6E6036597971 /* Pods_Runner.framework in Frameworks */,
+				68D99A201687B0BE547A01A1 /* ShazamKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -185,8 +190,17 @@
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
 				33BA886A226E78AF003329D5 /* Configs */,
+				45422330796CEF9F7A130A84 /* SongRecognitionChannel.swift */,
 			);
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		BAF473F16ACCB594D931DD3C /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				477954AB54645C8BEC3901F7 /* ShazamKit.framework */,
+			);
+			name = "OS X";
 			sourceTree = "<group>";
 		};
 		BCDE810A8FBA38F50BFB7956 /* Pods */ = {
@@ -207,6 +221,7 @@
 			children = (
 				58763591D4626D794E5A9099 /* Pods_Runner.framework */,
 				3637BC73275F4125102AA4BA /* Pods_RunnerTests.framework */,
+				BAF473F16ACCB594D931DD3C /* OS X */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -431,6 +446,7 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
+				20C9DC01E564C8D5AB246D8A /* SongRecognitionChannel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

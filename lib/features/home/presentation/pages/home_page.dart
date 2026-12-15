@@ -52,11 +52,9 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     if (supportsFlowDesktopShell && useFlowWideLayout(context)) {
       final colors = Theme.of(context).colorScheme;
-      // Estructura del mockup StreamBeat: barra superior a todo lo ancho, y
-      // debajo la fila [sidebar | contenido]. El contenido pinta una
-      // superficie opaca para que el fondo ambiente (con tinte de acento) no
-      // se filtre en la zona central — el escritorio queda plano y oscuro como
-      // el diseno.
+      // Barra superior a todo lo ancho y debajo [sidebar | contenido]. Las
+      // superficies son translucidas, como en main, para que el fondo de
+      // particulas se vea detras del planeta y del contenido.
       return Scaffold(
         backgroundColor: Colors.transparent,
         body: Column(
@@ -68,7 +66,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   const HomeDesktopSidebar(),
                   Expanded(
                     child: ColoredBox(
-                      color: colors.surface,
+                      color: colors.surface.withValues(alpha: 0.32),
                       child: HomePageContent(child: pageContent),
                     ),
                   ),

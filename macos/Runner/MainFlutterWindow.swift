@@ -2,6 +2,9 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  /// "¿Que suena?" con ShazamKit; el codigo es el mismo que en iOS.
+  private var songRecognitionChannel: SongRecognitionChannel?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
@@ -12,6 +15,9 @@ class MainFlutterWindow: NSWindow {
     self.setFrameAutosaveName("StreamBeatMainWindow")
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    songRecognitionChannel = SongRecognitionChannel(
+      messenger: flutterViewController.engine.binaryMessenger
+    )
 
     self.title = "StreamBeat"
 

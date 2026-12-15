@@ -43,7 +43,7 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 22),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLowest,
+        color: colors.surface.withValues(alpha: 0.32),
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
       ),
       child: SafeArea(
@@ -90,14 +90,25 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
             // Buscador como pill redondeado y centrado (diseno StreamBeat desktop).
             SizedBox(
               width: 460,
-              child: Container(
-                height: 42,
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: colors.outlineVariant),
+              child: ListenableBuilder(
+                listenable: _focusNode,
+                builder: (context, child) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(999),
+                    // El foco se marca en la capsula; el campo no lleva borde.
+                    border: Border.all(
+                      color: _focusNode.hasFocus
+                          ? colors.primary
+                          : colors.outlineVariant,
+                      width: _focusNode.hasFocus ? 1.5 : 1,
+                    ),
+                  ),
+                  padding: const EdgeInsets.only(left: 16, right: 6),
+                  child: child,
                 ),
-                padding: const EdgeInsets.only(left: 16, right: 6),
                 child: Row(
                   children: [
                     Icon(
@@ -116,6 +127,10 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                           hintText: LocaleKeys.search_radio.tr(),
                           filled: false,
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.zero,
                           isDense: true,
                           hintStyle: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.onSurfaceVariant.withValues(

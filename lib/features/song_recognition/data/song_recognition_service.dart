@@ -58,7 +58,7 @@ class SongRecognitionException implements Exception {
   String toString() => 'SongRecognitionException($failure, $message)';
 }
 
-/// Puente con el reconocimiento nativo (ShazamKit en iOS).
+/// Puente con el reconocimiento nativo (ShazamKit en iOS y macOS).
 class SongRecognitionService {
   const SongRecognitionService([this._channel = _defaultChannel]);
 
@@ -66,18 +66,20 @@ class SongRecognitionService {
 
   final MethodChannel _channel;
 
-  static bool get _isIOS =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  /// ShazamKit esta en iOS y macOS.
+  static bool get _hasShazam =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
-  /// Reconocer lo que suena por el microfono (solo iOS por ahora).
-  static bool get supportsMicrophone => _isIOS;
+  /// Reconocer lo que suena por el microfono.
+  static bool get supportsMicrophone => _hasShazam;
 
   /// Identificar lo que suena en una emisora. En Android solo se usa el
   /// titulo que manda la emisora.
   static bool get supportsRadio =>
       !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.android);
+      (_hasShazam || defaultTargetPlatform == TargetPlatform.android);
 
   static const Duration listenTime = Duration(seconds: 12);
 
@@ -96,7 +98,7 @@ class SongRecognitionService {
       stationName: stationName,
     );
     if (announced != null) return announced;
-    if (!_isIOS) {
+    if (!_hasShazam) {
       throw const SongRecognitionException(SongRecognitionFailure.noMatch);
     }
     return _recognize('recognizeStream', {
