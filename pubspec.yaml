@@ -47,6 +47,7 @@ dependencies:
   cupertino_icons: ^2.0.0
   app_tracking_transparency: ^2.0.7
   internet_connection_monitor: ^0.1.4
+  satellite_observer: ^1.0.1
 
 dev_dependencies:
   audioplayers_platform_interface: ^7.2.0

@@ -1,3 +1,4 @@
+import 'package:flow_music/features/space_station/presentation/space_station_providers.dart';
 import 'package:flow_music/features/radio/presentation/widgets/add_station_dialog.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
@@ -130,6 +131,16 @@ class SettingsMobileContent extends ConsumerWidget {
                   trailing: Switch.adaptive(
                     value: autoplayEnabled,
                     onChanged: autoplayController.setEnabled,
+                  ),
+                ),
+                const _RowDivider(),
+                _SettingsRow(
+                  icon: Icons.satellite_alt_rounded,
+                  title: LocaleKeys.iss_title.tr(),
+                  subtitle: LocaleKeys.iss_source.tr(),
+                  trailing: Switch.adaptive(
+                    value: ref.watch(issVisibleProvider),
+                    onChanged: ref.read(issVisibleProvider.notifier).setVisible,
                   ),
                 ),
                 const _RowDivider(),

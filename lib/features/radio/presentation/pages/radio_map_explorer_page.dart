@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/features/space_station/presentation/iss_globe_satellite.dart';
+import 'package:flow_music/features/country_news/presentation/country_headlines.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/connectivity/internet_status_provider.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
@@ -299,9 +301,28 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
         _locationZoom,
       );
       unawaited(_resolveUserCountry(location.latitude!, location.longitude!));
+    } else {
+      unawaited(_retryUserLocation());
     }
 
     _loadCountriesForCamera(_mapController.camera, force: true);
+  }
+
+  /// En Mac (ubicacion por Wi-Fi) la primera posicion puede tardar mas de lo
+  /// que espera el arranque: se vuelve a pedir con calma y, si llega, se
+  /// marca en el planeta sin mover la vista.
+  Future<void> _retryUserLocation() async {
+    final location = await _locationService.resolveLocation(
+      timeLimit: const Duration(seconds: 20),
+    );
+    if (!mounted || !location.isResolved || _userLocation != null) return;
+    setState(() {
+      _userLocation = (
+        latitude: location.latitude!,
+        longitude: location.longitude!,
+      );
+    });
+    unawaited(_resolveUserCountry(location.latitude!, location.longitude!));
   }
 
   Future<void> _resolveUserCountry(double latitude, double longitude) async {
@@ -754,6 +775,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final mediaQuery = MediaQuery.of(context);
+    final satellite = watchIssGlobeSatellite(context, ref);
     final favoriteStations = ref.watch(radioFavoritesControllerProvider);
     final favoritesController = ref.read(
       radioFavoritesControllerProvider.notifier,
@@ -925,6 +947,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                                               ),
                                           onViewChanged: _onGlobeMoved,
                                           userLocation: _userLocation,
+                                          satellite: satellite,
                                         ),
                                       ),
                                     ],
@@ -1800,6 +1823,8 @@ class _StationsSheetState extends State<_StationsSheet> {
                           onSelected: widget.onCountrySelected,
                         ),
                       ],
+                      if (widget.selectedCountry case final country?)
+                        CountryHeadlines(country: country.code),
                       if (!widget.isLoading &&
                           widget.errorMessage == null &&
                           widget.stations.isNotEmpty) ...[

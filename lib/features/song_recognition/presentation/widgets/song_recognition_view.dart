@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/features/artist_info/presentation/artist_info_card.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/song_recognition/data/recognized_songs_repository.dart';
 import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
@@ -336,63 +337,67 @@ class _Found extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            _Artwork(url: song.artworkUrl),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    song.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    song.artist,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  if (song.fromStation) ...[
-                    const SizedBox(height: 8),
+    return SingleChildScrollView(
+      primary: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _Artwork(url: song.artworkUrl),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      LocaleKeys.recognize_song_from_station.tr(),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.primary,
+                      song.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 4),
+                    Text(
+                      song.artist,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    if (song.fromStation) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        LocaleKeys.recognize_song_from_station.tr(),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.primary,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        if (song.appleMusicUrl.isNotEmpty) ...[
-          FilledButton.icon(
-            icon: const Icon(Icons.open_in_new_rounded),
-            label: Text(LocaleKeys.recognize_song_open_apple_music.tr()),
-            onPressed: () => openRecognizedSongLink(song),
+            ],
           ),
-          const SizedBox(height: 8),
+          ArtistInfoCard(artist: song.artist),
+          const SizedBox(height: 24),
+          if (song.appleMusicUrl.isNotEmpty) ...[
+            FilledButton.icon(
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: Text(LocaleKeys.recognize_song_open_apple_music.tr()),
+              onPressed: () => openRecognizedSongLink(song),
+            ),
+            const SizedBox(height: 8),
+          ],
+          TextButton(
+            onPressed: onRetry,
+            child: Text(LocaleKeys.recognize_song_try_again.tr()),
+          ),
         ],
-        TextButton(
-          onPressed: onRetry,
-          child: Text(LocaleKeys.recognize_song_try_again.tr()),
-        ),
-      ],
+      ),
     );
   }
 }

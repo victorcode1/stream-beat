@@ -403,5 +403,15 @@
   "recognized_on_station": "Em {}",
   "recognized_song_copy": "Copiar nome",
   "recognized_song_copied": "Nome da música copiado.",
-  "clear_recognized_songs_confirm": "Apagar todas as músicas encontradas?"
+  "clear_recognized_songs_confirm": "Apagar todas as músicas encontradas?",
+  "artist_info_wikipedia": "Na Wikipédia",
+  "artist_info_source": "Dados do Wikidata",
+  "artist_info_photo": "Foto de {}",
+  "artist_info_since": "Desde {}",
+  "artist_info_born": "Nasceu em {}",
+  "country_news_title": "Notícias recentes · GDELT",
+  "iss_title": "Estação Espacial Internacional",
+  "iss_source": "Dados orbitais do CelesTrak",
+  "iss_over": "Estação Espacial Internacional · sobre {}",
+  "iss_ocean": "o oceano"
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -27,6 +28,25 @@ Future<GlobePoints> _loadGlobePoints() async {
 
 GlobePoints _sample(String geoJson) => sampleGlobePoints(geoJson);
 
+Future<GlobeCountryShapes>? _countryShapes;
+
+/// Contornos de los paises, para saber sobre que pais pasa un satelite.
+Future<GlobeCountryShapes> loadGlobeCountryShapes() =>
+    _countryShapes ??= rootBundle
+        .loadString(_mapAsset)
+        .then((geoJson) => compute(parseGlobeCountryShapes, geoJson));
+
+/// Un satelite que da vueltas sobre el planeta (la Estacion Espacial).
+class GlobeSatellite {
+  const GlobeSatellite({required this.positionAt, required this.describe});
+
+  /// Punto bajo el satelite en ese momento; `null` si no se sabe.
+  final GlobePoint? Function(DateTime time) positionAt;
+
+  /// Texto al tocarlo, segun el pais que tiene debajo (`null`: el mar).
+  final String Function(GlobeCountry? below) describe;
+}
+
 /// Planeta hecho de particulas: los continentes son puntos que giran
 /// despacio. Se arrastra para girarlo y al tocar una bandera se elige ese
 /// pais. Empieza mirando a [currentCountry] y vuelve a el si cambia.
@@ -40,6 +60,7 @@ class ParticleGlobe extends StatefulWidget {
     this.onViewChanged,
     this.autoRotate = true,
     this.userLocation,
+    this.satellite,
   });
 
   final List<RadioCountry> countries;
@@ -59,6 +80,9 @@ class ParticleGlobe extends StatefulWidget {
   /// Donde esta el usuario, si dio permiso de ubicacion: se marca con un
   /// punto azul.
   final GlobePoint? userLocation;
+
+  /// Satelite a dibujar en orbita, si hay.
+  final GlobeSatellite? satellite;
 
   @override
   State<ParticleGlobe> createState() => _ParticleGlobeState();
@@ -97,6 +121,30 @@ class _ParticleGlobeState extends State<ParticleGlobe>
 
   /// Banderas dibujadas en el ultimo cuadro, para resolver los toques.
   List<({RadioCountry country, Offset at})> _hits = const [];
+
+  /// Donde se dibujo el satelite en el ultimo cuadro, y su etiqueta al
+  /// tocarlo (visible hasta [_satelliteLabelUntil], en segundos de [_time]).
+  Offset? _satelliteAt;
+  GlobeSatellite? _sampledSatellite;
+  int? _sampledSecond;
+  List<GlobePoint?> _orbitSamples = const [];
+
+  List<GlobePoint?> _sampleOrbit(GlobeSatellite satellite) {
+    final now = DateTime.now();
+    final second = now.millisecondsSinceEpoch ~/ 1000;
+    if (_sampledSatellite != satellite || _sampledSecond != second) {
+      _sampledSatellite = satellite;
+      _sampledSecond = second;
+      _orbitSamples = [
+        for (var step = 0; step <= 8; step++)
+          satellite.positionAt(now.subtract(Duration(seconds: 15 * step))),
+      ];
+    }
+    return _orbitSamples;
+  }
+
+  String? _satelliteLabel;
+  double _satelliteLabelUntil = 0;
 
   @override
   void initState() {
@@ -255,11 +303,32 @@ class _ParticleGlobeState extends State<ParticleGlobe>
         bestDistance = distance;
       }
     }
+    final satelliteAt = _satelliteAt;
+    if (satelliteAt != null &&
+        (satelliteAt - details.localPosition).distance <
+            math.min(16, bestDistance)) {
+      unawaited(_showSatelliteLabel());
+      return;
+    }
     if (best == null) return;
     HapticFeedback.selectionClick();
     _closeZoom();
     _flyTo(best.country);
     widget.onCountrySelected(best.country);
+  }
+
+  Future<void> _showSatelliteLabel() async {
+    final satellite = widget.satellite;
+    final position = satellite?.positionAt(DateTime.now());
+    if (satellite == null || position == null) return;
+    HapticFeedback.selectionClick();
+    final shapes = await loadGlobeCountryShapes();
+    if (!mounted || widget.satellite != satellite) return;
+    _satelliteLabel = satellite.describe(
+      shapes.countryAt(position.latitude, position.longitude),
+    );
+    _satelliteLabelUntil = _time + 5;
+    _frame.value++;
   }
 
   @override
@@ -393,6 +462,7 @@ class _GlobePainter extends CustomPainter {
       false,
     );
     _drawPoints(canvas, points.land, center, radius, lat, lon, time, sun, true);
+    _drawSatellite(canvas, center, radius, lat, lon, time);
     _drawCountries(canvas, center, radius, lat, lon, time);
     _drawUserLocation(canvas, center, radius, lat, lon, time);
   }
@@ -602,6 +672,130 @@ class _GlobePainter extends CustomPainter {
         4.2,
         Paint()..color = _userLocationColor.withValues(alpha: fade),
       );
+  }
+
+  static const _satelliteColor = Color(0xFFFFC857);
+
+  /// Que tan por encima de la superficie se dibuja el satelite. La estacion
+  /// va a ~420 km (1.07); un poco mas alto se lee mejor.
+  static const _orbitScale = 1.1;
+
+  /// Proyecta un punto de la orbita; `null` si queda detras del planeta.
+  Offset? _orbitPoint(
+    GlobePoint point,
+    Offset center,
+    double radius,
+    double lat,
+    double lon,
+  ) {
+    final p = projectOnGlobe(
+      latitude: point.latitude,
+      longitude: point.longitude,
+      centerLat: lat,
+      centerLon: lon,
+    );
+    final outsideDisk = math.sqrt(p.x * p.x + p.y * p.y) * _orbitScale > 1;
+    if (p.z <= 0 && !outsideDisk) return null;
+    return Offset(
+      center.dx + p.x * radius * _orbitScale,
+      center.dy - p.y * radius * _orbitScale,
+    );
+  }
+
+  /// La estacion con su estela de los ultimos minutos y, si se toco, su
+  /// etiqueta.
+  void _drawSatellite(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double lat,
+    double lon,
+    double time,
+  ) {
+    state._satelliteAt = null;
+    final satellite = state.widget.satellite;
+    if (satellite == null) return;
+    final samples = state._sampleOrbit(satellite);
+    final position = samples.first;
+    if (position == null) return;
+    final at = _orbitPoint(position, center, radius, lat, lon);
+    if (at == null) return;
+
+    // Estela de los últimos dos minutos.
+    Offset? previous = at;
+    for (var step = 1; step < samples.length; step++) {
+      final past = samples[step];
+      final point = past == null
+          ? null
+          : _orbitPoint(past, center, radius, lat, lon);
+      if (point == null || previous == null) break;
+      canvas.drawLine(
+        previous,
+        point,
+        Paint()
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round
+          ..color = _satelliteColor.withValues(
+            alpha: 0.5 * (1 - step / samples.length),
+          ),
+      );
+      previous = point;
+    }
+
+    final glow = 0.5 + 0.5 * math.sin(time * 3);
+    canvas
+      ..drawCircle(
+        at,
+        9 + 2 * glow,
+        Paint()
+          ..color = _satelliteColor.withValues(alpha: 0.18)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      )
+      // Paneles solares y modulo central.
+      ..drawLine(
+        at - const Offset(7, 0),
+        at + const Offset(7, 0),
+        Paint()
+          ..strokeWidth = 3
+          ..color = _satelliteColor.withValues(alpha: 0.85),
+      )
+      ..drawRect(
+        Rect.fromCenter(center: at, width: 4, height: 5),
+        Paint()..color = Colors.white,
+      );
+    state._satelliteAt = at;
+
+    final label = state._satelliteLabel;
+    if (label != null && time < state._satelliteLabelUntil) {
+      _drawLabel(canvas, label, at, (state._satelliteLabelUntil - time) * 2);
+    }
+  }
+
+  void _drawLabel(Canvas canvas, String text, Offset at, double fade) {
+    final opacity = fade.clamp(0.0, 1.0);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: colors.onInverseSurface.withValues(alpha: opacity),
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+      maxLines: 2,
+    )..layout(maxWidth: 220);
+    final box = Rect.fromCenter(
+      center: at - Offset(0, 22 + painter.height / 2),
+      width: painter.width + 20,
+      height: painter.height + 10,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(10)),
+      Paint()..color = colors.inverseSurface.withValues(alpha: 0.9 * opacity),
+    );
+    painter.paint(canvas, box.topLeft + const Offset(10, 5));
   }
 
   void _drawFlag(
