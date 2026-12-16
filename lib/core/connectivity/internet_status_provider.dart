@@ -28,3 +28,13 @@ final internetStatusProvider = StreamProvider<InternetStatus>((ref) async* {
   yield monitor.status;
   yield* monitor.changes;
 });
+
+/// `true` cuando Internet acaba de volver: sirve para reintentar lo que fallo
+/// mientras no habia conexion.
+bool internetCameBack(
+  AsyncValue<InternetStatus>? previous,
+  AsyncValue<InternetStatus> next,
+) {
+  return previous?.value != InternetStatus.online &&
+      next.value == InternetStatus.online;
+}

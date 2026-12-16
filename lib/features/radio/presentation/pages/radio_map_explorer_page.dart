@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
+import 'package:flow_music/core/connectivity/internet_status_provider.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/core/utils/search_text_normalizer.dart';
@@ -195,7 +196,35 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
           }
         });
     _searchController.addListener(_onSearchChanged);
+    ref.listenManual(internetStatusProvider, (previous, next) {
+      if (internetCameBack(previous, next)) _recoverAfterReconnect();
+    });
     _loadCountryCatalog();
+  }
+
+  /// Al volver Internet reintenta lo que fallo sin conexion: el catalogo de
+  /// paises, el pais del usuario y la lista de emisoras.
+  void _recoverAfterReconnect() {
+    if (!mounted) return;
+    if (identical(_countryCatalog, radioCountries)) {
+      unawaited(_loadCountryCatalog());
+    }
+    final me = _userLocation;
+    if (me != null && _userCountry == null) {
+      unawaited(_resolveUserCountry(me.latitude, me.longitude));
+    }
+    final failed = _errorMessage != null || _stations.isEmpty;
+    if (!_isMapReady || !failed) return;
+
+    final query = _searchController.text.trim();
+    final country = _selectedCountry;
+    if (query.isNotEmpty) {
+      unawaited(_runSearch(query));
+    } else if (country != null) {
+      unawaited(_selectCountry(country, moveMap: false));
+    } else {
+      unawaited(_loadCountriesForCamera(_mapController.camera, force: true));
+    }
   }
 
   @override
@@ -277,9 +306,13 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
 
   Future<void> _resolveUserCountry(double latitude, double longitude) async {
     final resolved = await _locationService.countryAt(latitude, longitude);
+    if (!mounted) return;
     final code = resolved.countryCode;
-    if (!mounted || code == null) return;
-    final country = findRadioCountryByCode(code);
+    // Si el geocodificador falla (sin red o con limite), el pais sale de las
+    // coordenadas.
+    final country =
+        (code == null ? null : findRadioCountryByCode(code)) ??
+        findRadioCountryAt(latitude, longitude);
     if (country != null) setState(() => _userCountry = country);
   }
 

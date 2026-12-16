@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/connectivity/internet_status_provider.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/flow_mix/presentation/widgets/flow_mix_card.dart';
 import 'package:flow_music/features/history/data/playback_history_entry.dart';
@@ -23,6 +24,12 @@ class HomeSuggestions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (stationDirectoryIsSearchFirst) return const _PlayerHome();
     final suggestions = ref.watch(homeSuggestionsProvider);
+    ref.listen(internetStatusProvider, (previous, next) {
+      final failed = ref.read(homeSuggestionsProvider).hasError;
+      if (failed && internetCameBack(previous, next)) {
+        ref.invalidate(homeSuggestionsProvider);
+      }
+    });
     return suggestions.when(
       loading: () => const Center(child: CircularProgressIndicator.adaptive()),
       error: (_, _) => _HomeMessage(

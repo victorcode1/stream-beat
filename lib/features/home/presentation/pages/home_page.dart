@@ -26,6 +26,15 @@ class HomePage extends ConsumerStatefulWidget {
 class _HomePageState extends ConsumerState<HomePage> {
   bool _isSearching = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // La busqueda sobrevive a la navegacion (p. ej. al volver del
+    // reproductor): si quedo texto, se vuelve a los resultados en vez de
+    // dejar el mapa filtrado por una busqueda que no se ve.
+    _isSearching = ref.read(searchProvider).text.trim().isNotEmpty;
+  }
+
   void _openSearch() {
     setState(() => _isSearching = true);
   }

@@ -850,6 +850,25 @@ RadioCountry? findRadioCountryExact(String query) {
   return null;
 }
 
+/// Pais cuyo recuadro contiene el punto; si hay varios, el de centro mas
+/// cercano. Funciona sin red cuando el geocodificador del sistema falla.
+RadioCountry? findRadioCountryAt(double latitude, double longitude) {
+  RadioCountry? best;
+  for (final country in radioCountries) {
+    final inside =
+        latitude >= country.south &&
+        latitude <= country.north &&
+        longitude >= country.west &&
+        longitude <= country.east;
+    if (!inside) continue;
+    final score = country.distanceScore(latitude, longitude);
+    if (best == null || score < best.distanceScore(latitude, longitude)) {
+      best = country;
+    }
+  }
+  return best;
+}
+
 RadioCountry? findRadioCountryByCode(String code) {
   final normalized = code.trim().toUpperCase();
   for (final country in radioCountries) {
