@@ -42,9 +42,22 @@ class CountryHeadlines extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            LocaleKeys.country_news_title.tr(),
-            style: theme.textTheme.titleSmall,
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                LocaleKeys.country_news_title.tr(),
+                style: theme.textTheme.titleSmall,
+              ),
+              TextButton(
+                onPressed: () => launchUrl(
+                  Uri.https('www.gdeltproject.org'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: const Text('GDELT'),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           SingleChildScrollView(
