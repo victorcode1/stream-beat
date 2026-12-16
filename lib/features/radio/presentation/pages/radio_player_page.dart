@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/features/space_station/presentation/iss_globe_satellite.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/radio/data/models/radio_country.dart';
@@ -218,6 +219,7 @@ class _CountryGlobe extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final globe = ParticleGlobe(
       countries: radioCountries,
+      satellite: watchIssGlobeSatellite(context, ref),
       currentCountry: _country,
       onCountrySelected: (country) => showCountryStationsSheet(
         context,

@@ -119,18 +119,8 @@ List<_Ring> _landRings(String geoJson) {
   final rings = <_Ring>[];
 
   void addPolygon(Object? polygon) {
-    if (polygon is! List || polygon.isEmpty) return;
-    final outer = polygon.first;
-    if (outer is! List || outer.length < 3) return;
-    final xs = <double>[];
-    final ys = <double>[];
-    for (final pair in outer) {
-      if (pair is List && pair.length >= 2) {
-        xs.add((pair[0] as num).toDouble());
-        ys.add((pair[1] as num).toDouble());
-      }
-    }
-    if (xs.length >= 3) rings.add(_Ring(xs, ys));
+    final ring = _outerRing(polygon);
+    if (ring != null) rings.add(ring);
   }
 
   for (final feature in features) {
@@ -145,6 +135,96 @@ List<_Ring> _landRings(String geoJson) {
     }
   }
   return rings;
+}
+
+/// Pais del mapa del planeta, con su nombre en los idiomas de la app.
+class GlobeCountry {
+  const GlobeCountry({required this.code, required this.names});
+
+  /// Codigo ISO de dos letras (puede faltar en territorios en disputa).
+  final String code;
+
+  /// Nombre por idioma: `es`, `en` y `pt`.
+  final Map<String, String> names;
+
+  /// Nombre en [languageCode], o en ingles si no hay.
+  String nameIn(String languageCode) =>
+      names[languageCode] ?? names['en'] ?? code;
+}
+
+/// Contornos de los paises para saber que hay debajo de un punto.
+class GlobeCountryShapes {
+  const GlobeCountryShapes._(this._countries, this._rings);
+
+  final List<GlobeCountry> _countries;
+  final List<_Ring> _rings;
+
+  /// Pais bajo ([latitude], [longitude]) en grados; `null` en el mar.
+  GlobeCountry? countryAt(double latitude, double longitude) {
+    for (var i = 0; i < _rings.length; i++) {
+      if (_rings[i].contains(longitude, latitude)) return _countries[i];
+    }
+    return null;
+  }
+}
+
+/// Lee los paises del GeoJSON de Natural Earth. Pensada para un isolate.
+GlobeCountryShapes parseGlobeCountryShapes(String geoJson) {
+  final data = jsonDecode(geoJson);
+  final features = data is Map ? data['features'] : null;
+  final countries = <GlobeCountry>[];
+  final rings = <_Ring>[];
+  if (features is! List) return const GlobeCountryShapes._([], []);
+
+  for (final feature in features) {
+    if (feature is! Map) continue;
+    final properties = feature['properties'];
+    final geometry = feature['geometry'];
+    if (properties is! Map || geometry is! Map) continue;
+    String read(String key) {
+      final value = properties[key];
+      return value is String && value != '-99' ? value.trim() : '';
+    }
+
+    final country = GlobeCountry(
+      code: read('ISO_A2_EH'),
+      names: {
+        for (final (language, key) in const [
+          ('es', 'NAME_ES'),
+          ('en', 'NAME_EN'),
+          ('pt', 'NAME_PT'),
+        ])
+          if (read(key).isNotEmpty) language: read(key),
+      },
+    );
+    final polygons = switch (geometry['type']) {
+      'Polygon' => [geometry['coordinates']],
+      'MultiPolygon' => geometry['coordinates'] as List? ?? const [],
+      _ => const [],
+    };
+    for (final polygon in polygons) {
+      final ring = _outerRing(polygon);
+      if (ring == null) continue;
+      countries.add(country);
+      rings.add(ring);
+    }
+  }
+  return GlobeCountryShapes._(countries, rings);
+}
+
+_Ring? _outerRing(Object? polygon) {
+  if (polygon is! List || polygon.isEmpty) return null;
+  final outer = polygon.first;
+  if (outer is! List || outer.length < 3) return null;
+  final xs = <double>[];
+  final ys = <double>[];
+  for (final pair in outer) {
+    if (pair is List && pair.length >= 2) {
+      xs.add((pair[0] as num).toDouble());
+      ys.add((pair[1] as num).toDouble());
+    }
+  }
+  return xs.length >= 3 ? _Ring(xs, ys) : null;
 }
 
 /// Punto de la Tierra donde el sol esta justo encima en [utc], en grados.

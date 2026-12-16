@@ -408,4 +408,14 @@ abstract class LocaleKeys {
   static const search_filter_albums = 'search_filter_albums';
   static const search_filter_artists = 'search_filter_artists';
   static const search_filter_playlists = 'search_filter_playlists';
+  static const artist_info_wikipedia = 'artist_info_wikipedia';
+  static const artist_info_source = 'artist_info_source';
+  static const artist_info_photo = 'artist_info_photo';
+  static const artist_info_since = 'artist_info_since';
+  static const artist_info_born = 'artist_info_born';
+  static const country_news_title = 'country_news_title';
+  static const iss_title = 'iss_title';
+  static const iss_source = 'iss_source';
+  static const iss_over = 'iss_over';
+  static const iss_ocean = 'iss_ocean';
 }

@@ -1,3 +1,5 @@
+import 'package:flow_music/features/space_station/presentation/iss_globe_satellite.dart';
+import 'package:flow_music/features/country_news/presentation/country_headlines.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -275,14 +277,36 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
         locationZoom,
       );
       unawaited(_resolveUserCountry(location.latitude!, location.longitude!));
+    } else {
+      unawaited(_retryUserLocation());
     }
 
     _loadCountriesForCamera(_mapController.camera, force: true);
   }
 
+  /// En Mac (ubicacion por Wi-Fi) la primera posicion puede tardar mas de lo
+  /// que espera el arranque: se vuelve a pedir con calma y, si llega, se
+  /// marca en el planeta sin mover la vista.
+  Future<void> _retryUserLocation() async {
+    final location = await _locationService.resolveLocation(
+      timeLimit: const Duration(seconds: 20),
+    );
+    if (!mounted || !location.isResolved || _userLocation != null) return;
+    setState(() {
+      _userLocation = (
+        latitude: location.latitude!,
+        longitude: location.longitude!,
+      );
+    });
+    unawaited(_resolveUserCountry(location.latitude!, location.longitude!));
+  }
+
   Future<void> _resolveUserCountry(double latitude, double longitude) async {
     final resolved = await _locationService.countryAt(latitude, longitude);
-    final code = resolved.countryCode;
+    if (!mounted) return;
+    final code =
+        resolved.countryCode ??
+        (await loadGlobeCountryShapes()).countryAt(latitude, longitude)?.code;
     if (!mounted || code == null) return;
     final country = findRadioCountryByCode(code);
     if (country != null) setState(() => _userCountry = country);
@@ -853,6 +877,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
 
   Widget _buildMap(BuildContext context, {required bool wide}) {
     final theme = Theme.of(context);
+    final satellite = watchIssGlobeSatellite(context, ref);
     final largerGlobe = wide || useFlowDesktopShell(context);
     final initialZoom = largerGlobe ? _desktopInitialZoom : _initialZoom;
     final locationZoom = largerGlobe ? _desktopLocationZoom : _locationZoom;
@@ -962,6 +987,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                             onCountrySelected: _openCountry,
                             onViewChanged: _onGlobeMoved,
                             userLocation: _userLocation,
+                            satellite: satellite,
                           ),
                         ),
                       ],
@@ -1903,6 +1929,11 @@ class _StationsSheetState extends State<_StationsSheet> {
               ],
             ),
           ),
+          if (widget.selectedCountry case final country?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: CountryHeadlines(country: country.code),
+            ),
           if (_showFilters) ...[
             _QuickFiltersBar(
               selectedFilter: _quickFilter,

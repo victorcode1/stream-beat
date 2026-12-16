@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flow_music/features/artist_info/data/wikidata_artist_repository.dart';
+import 'package:flow_music/features/artist_info/presentation/artist_info_card.dart';
 import 'package:flow_music/features/song_recognition/data/recognized_songs_repository.dart';
 import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
 import 'package:flow_music/features/song_recognition/presentation/controllers/recognized_songs_controller.dart';
@@ -27,6 +29,14 @@ void main() {
     String? popped;
     final container = ProviderContainer(
       overrides: [
+        artistInfoProvider.overrideWith((ref, query) async {
+          expect(query.artist, 'Karol G');
+          return const ArtistInfo(
+            id: 'Q1',
+            name: 'Karol G',
+            origin: 'Colombia',
+          );
+        }),
         recognizedSongsControllerProvider.overrideWith(
           _MemoryRecognizedSongs.new,
         ),
@@ -62,7 +72,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Tusa'), findsOneWidget);
-    expect(find.text('Karol G'), findsOneWidget);
+    expect(find.text('Karol G'), findsWidgets);
+    expect(find.textContaining('Colombia'), findsOneWidget);
 
     final saved = container.read(recognizedSongsControllerProvider);
     expect(saved.single.song.title, 'Tusa');

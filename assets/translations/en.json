@@ -391,5 +391,15 @@
   "search_filter_videos": "Videos",
   "search_filter_albums": "Albums",
   "search_filter_artists": "Artists",
-  "search_filter_playlists": "Playlists"
+  "search_filter_playlists": "Playlists",
+  "artist_info_wikipedia": "On Wikipedia",
+  "artist_info_source": "Data from Wikidata",
+  "artist_info_photo": "Photo by {}",
+  "artist_info_since": "Since {}",
+  "artist_info_born": "Born in {}",
+  "country_news_title": "Recent headlines · GDELT",
+  "iss_title": "International Space Station",
+  "iss_source": "Orbital data from CelesTrak",
+  "iss_over": "International Space Station · over {}",
+  "iss_ocean": "the ocean"
 }
