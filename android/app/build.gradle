@@ -29,7 +29,7 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace "com.victorflores.streambeat"
-    compileSdk flutter.compileSdkVersion
+    compileSdk 37
     ndkVersion flutter.ndkVersion
 
     compileOptions {
