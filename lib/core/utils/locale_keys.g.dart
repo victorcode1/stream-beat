@@ -434,4 +434,5 @@ abstract class LocaleKeys {
   static const keep_screen_on_subtitle = 'keep_screen_on_subtitle';
   static const mobile_audio_quality = 'mobile_audio_quality';
   static const mobile_audio_quality_subtitle = 'mobile_audio_quality_subtitle';
+  static const location_position_unavailable = 'location_position_unavailable';
 }

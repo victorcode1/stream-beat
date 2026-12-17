@@ -417,5 +417,6 @@
   "keep_screen_on": "Manter a tela ligada",
   "keep_screen_on_subtitle": "Enquanto o player ou o mapa estiver aberto.",
   "mobile_audio_quality": "Qualidade automática em dados móveis",
-  "mobile_audio_quality_subtitle": "Ajusta a qualidade ao iniciar quando há mais de uma opção."
+  "mobile_audio_quality_subtitle": "Ajusta a qualidade ao iniciar quando há mais de uma opção.",
+  "location_position_unavailable": "Seu dispositivo ainda não conseguiu obter sua localização. Você pode tentar novamente."
 }
