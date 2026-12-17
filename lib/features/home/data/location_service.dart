@@ -161,9 +161,10 @@ class LocationService {
     Duration timeLimit = const Duration(seconds: 8),
     bool allowLastKnownFallback = true,
     Duration maxLastKnownAge = const Duration(minutes: 30),
+    LocationAccessStatus? checkedAccess,
   }) async {
     try {
-      final accessStatus = await requestLocationAccess();
+      final accessStatus = checkedAccess ?? await requestLocationAccess();
       if (accessStatus != LocationAccessStatus.available) {
         return ResolvedLocation(
           accessStatus: accessStatus,
@@ -171,7 +172,6 @@ class LocationService {
         );
       }
 
-      final lastKnownPosition = await Geolocator.getLastKnownPosition();
       try {
         final position = await Geolocator.getCurrentPosition(
           locationSettings: LocationSettings(
@@ -185,6 +185,8 @@ class LocationService {
         if (!allowLastKnownFallback) {
           return const ResolvedLocation(failureReason: 'current-unavailable');
         }
+        final lastKnownPosition = await Geolocator.getLastKnownPosition()
+            .timeout(const Duration(seconds: 2));
         if (!_isFreshEnough(lastKnownPosition, maxLastKnownAge)) {
           return const ResolvedLocation(failureReason: 'last-known-stale');
         }

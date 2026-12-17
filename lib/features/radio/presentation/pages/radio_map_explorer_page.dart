@@ -26,6 +26,7 @@ import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_ac
 import 'package:flow_music/features/settings/presentation/controllers/particle_sphere_controller.dart';
 import 'package:flow_music/shared/widgets/particle_sphere.dart';
 import 'package:flow_music/features/radio/presentation/pages/radio_player_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -168,6 +169,9 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   bool _isLoadingStations = true;
   bool _isSearching = false;
   bool _didResolveInitialLocation = false;
+  bool _isResolvingLocation = false;
+  late final AppLifecycleListener _locationLifecycle;
+  late double _userLocationZoom;
   bool _isMapReady = false;
   String? _errorMessage;
   RadioCountry? _selectedCountry;
@@ -192,6 +196,13 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   @override
   void initState() {
     super.initState();
+    _locationLifecycle = AppLifecycleListener(
+      onResume: () {
+        if (ModalRoute.isCurrentOf(context) == true && _isMapReady) {
+          unawaited(_refreshUserLocation());
+        }
+      },
+    );
     _searchController = ref.read(searchProvider);
     _lastSearchText = _searchController.text.trim();
     _playerState = flowAudioHandler.player.state;
@@ -209,6 +220,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
 
   @override
   void dispose() {
+    _locationLifecycle.dispose();
     _mapDebounce?.cancel();
     _searchDebounce?.cancel();
     _playerStateSubscription?.cancel();
@@ -220,10 +232,11 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
   }
 
   void _onMapReady(double locationZoom) {
+    _userLocationZoom = locationZoom;
     _isMapReady = true;
     final query = _searchController.text.trim();
     if (query.isEmpty) {
-      _moveToInitialLocation(locationZoom);
+      _moveToInitialLocation();
     } else {
       _runSearch(query);
     }
@@ -239,93 +252,122 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     }
   }
 
-  Future<void> _moveToInitialLocation(double locationZoom) async {
-    if (_didResolveInitialLocation) {
-      _loadCountriesForCamera(_mapController.camera, force: true);
-      return;
-    }
-
+  Future<void> _moveToInitialLocation() async {
+    unawaited(_loadCountriesForCamera(_mapController.camera, force: true));
+    if (_didResolveInitialLocation) return;
     _didResolveInitialLocation = true;
-    final accessStatus = await _locationService.locationAccessStatus();
-    if (!mounted) return;
-
-    if (accessStatus != LocationAccessStatus.available) {
-      await _showLocationAccessPrompt(accessStatus);
-      if (!mounted) return;
-
-      final refreshedStatus = await _locationService.locationAccessStatus();
-      if (!mounted) return;
-      if (refreshedStatus != LocationAccessStatus.available) {
-        _loadCountriesForCamera(_mapController.camera, force: true);
-        return;
-      }
-    }
-
-    final location = await _locationService.resolveLocation(
-      timeLimit: const Duration(seconds: 4),
-    );
-    if (!mounted) return;
-
-    if (location.isResolved) {
-      setState(() {
-        _userLocation = (
-          latitude: location.latitude!,
-          longitude: location.longitude!,
-        );
-      });
-      _mapController.move(
-        LatLng(location.latitude!, location.longitude!),
-        locationZoom,
-      );
-      unawaited(_resolveUserCountry(location.latitude!, location.longitude!));
-    } else {
-      unawaited(_retryUserLocation());
-    }
-
-    _loadCountriesForCamera(_mapController.camera, force: true);
+    await _refreshUserLocation(prompt: true, center: true);
   }
 
-  /// En Mac (ubicacion por Wi-Fi) la primera posicion puede tardar mas de lo
-  /// que espera el arranque: se vuelve a pedir con calma y, si llega, se
-  /// marca en el planeta sin mover la vista.
-  Future<void> _retryUserLocation() async {
-    final location = await _locationService.resolveLocation(
-      timeLimit: const Duration(seconds: 20),
-    );
-    if (!mounted || !location.isResolved || _userLocation != null) return;
-    setState(() {
-      _userLocation = (
+  Future<void> _refreshUserLocation({
+    bool prompt = false,
+    bool center = false,
+    bool showFailure = false,
+  }) async {
+    if (kIsWeb || _isResolvingLocation || !_isMapReady) return;
+    setState(() => _isResolvingLocation = true);
+    try {
+      var access = await _locationService.locationAccessStatus();
+      if (!mounted) return;
+      if (access != LocationAccessStatus.available) {
+        // macOS can report an undetermined status from a static check even
+        // after the authorization callback allowed a fix in this session.
+        final uncertainOnMac =
+            defaultTargetPlatform == TargetPlatform.macOS &&
+            access == LocationAccessStatus.permissionDenied;
+        if (_userLocation != null && !uncertainOnMac) {
+          setState(() {
+            _userLocation = null;
+            _userCountry = null;
+          });
+        }
+        if (!prompt) return;
+        final requested = await _showLocationAccessPrompt(access);
+        if (!mounted || requested == null) return;
+        access = requested;
+        if (access != LocationAccessStatus.available) return;
+      } else if (_userLocation != null) {
+        if (center) _goToMyLocation();
+        return;
+      }
+
+      final location = await _locationService.resolveLocation(
+        timeLimit: const Duration(seconds: 20),
+        checkedAccess: access,
+      );
+      if (!mounted) return;
+      if (!location.isResolved) {
+        if (showFailure) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(LocaleKeys.location_position_unavailable.tr()),
+            ),
+          );
+        }
+        return;
+      }
+
+      final point = (
         latitude: location.latitude!,
         longitude: location.longitude!,
       );
-    });
-    unawaited(_resolveUserCountry(location.latitude!, location.longitude!));
+      final shouldCenter =
+          showFailure ||
+          (center && !_awayFromWorld && _searchController.text.trim().isEmpty);
+      setState(() {
+        _userLocation = point;
+        if (shouldCenter) _globeFocus = point;
+      });
+      if (shouldCenter) {
+        _mapController.move(
+          LatLng(point.latitude, point.longitude),
+          _userLocationZoom,
+        );
+      }
+      unawaited(_resolveUserCountry(point.latitude, point.longitude));
+    } finally {
+      if (mounted) setState(() => _isResolvingLocation = false);
+    }
   }
 
   Future<void> _resolveUserCountry(double latitude, double longitude) async {
     final resolved = await _locationService.countryAt(latitude, longitude);
-    if (!mounted) return;
+    if (!mounted ||
+        _userLocation != (latitude: latitude, longitude: longitude)) {
+      return;
+    }
     final code =
         resolved.countryCode ??
         (await loadGlobeCountryShapes()).countryAt(latitude, longitude)?.code;
-    if (!mounted || code == null) return;
+    if (code == null) return;
+    if (!mounted ||
+        _userLocation != (latitude: latitude, longitude: longitude)) {
+      return;
+    }
     final country = findRadioCountryByCode(code);
     if (country != null) setState(() => _userCountry = country);
   }
 
   /// Boton "mi pais": abre las emisoras del pais del usuario o, si no se
   /// sabe cual es, al menos gira el planeta hacia el.
-  void _goToMyLocation(double zoom) {
+  void _goToMyLocation() {
     final country = _userCountry;
     if (country != null) return _openCountry(country);
     final me = _userLocation;
-    if (me == null) return;
+    if (me == null) {
+      unawaited(
+        _refreshUserLocation(prompt: true, center: true, showFailure: true),
+      );
+      return;
+    }
     setState(() => _globeFocus = me);
-    _mapController.move(LatLng(me.latitude, me.longitude), zoom);
+    _mapController.move(LatLng(me.latitude, me.longitude), _userLocationZoom);
   }
 
-  Future<void> _showLocationAccessPrompt(LocationAccessStatus status) async {
-    if (status == LocationAccessStatus.webUnsupported) return;
+  Future<LocationAccessStatus?> _showLocationAccessPrompt(
+    LocationAccessStatus status,
+  ) async {
+    if (status == LocationAccessStatus.webUnsupported) return null;
 
     final copy = switch (status) {
       LocationAccessStatus.serviceDisabled => (
@@ -373,12 +415,12 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
         );
       },
     );
-    if (!mounted || shouldContinue != true) return;
+    if (!mounted || shouldContinue != true) return null;
 
     switch (status) {
       case LocationAccessStatus.permissionDenied:
         final result = await _locationService.requestLocationAccess();
-        if (!mounted) return;
+        if (!mounted) return null;
         if (result != LocationAccessStatus.available) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -388,6 +430,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
             ),
           );
         }
+        return result;
       case LocationAccessStatus.permissionDeniedForever:
         await _locationService.openAppLocationSettings();
       case LocationAccessStatus.serviceDisabled:
@@ -396,6 +439,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
       case LocationAccessStatus.webUnsupported:
         break;
     }
+    return null;
   }
 
   void _onPositionChanged(MapCamera camera, bool hasGesture) {
@@ -908,12 +952,12 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                   ),
                 ),
               ),
-              // "Mi pais", con el mismo formato que "Volver al mundo"; solo
-              // si hay permiso de ubicacion.
-              if (_userLocation != null)
+              if (!kIsWeb)
                 wide
                     ? TextButton.icon(
-                        onPressed: () => _goToMyLocation(locationZoom),
+                        onPressed: _isResolvingLocation
+                            ? null
+                            : _goToMyLocation,
                         icon: const Icon(
                           Icons.my_location_rounded,
                           color: _userLocationColor,
@@ -921,7 +965,9 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                         label: Text(myCountryLabel),
                       )
                     : IconButton(
-                        onPressed: () => _goToMyLocation(locationZoom),
+                        onPressed: _isResolvingLocation
+                            ? null
+                            : _goToMyLocation,
                         icon: const Icon(
                           Icons.my_location_rounded,
                           color: _userLocationColor,
