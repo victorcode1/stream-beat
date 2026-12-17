@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/features/settings/presentation/widgets/keep_screen_on_scope.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/audio_tools/presentation/controllers/audio_tools_controller.dart';
@@ -65,13 +66,14 @@ class _PlaySongState extends ConsumerState<SongWidget> {
       return Center(child: Text(LocaleKeys.no_id_song.tr()));
     }
 
-    return ScreenPlay(
+    final page = ScreenPlay(
       key: ValueKey(args.id),
       id: args.id,
       initialMode: args.initialMode,
       initialDuration: args.initialDuration,
       standalone: widget.standalone,
     );
+    return KeepScreenOnScope(child: page);
   }
 }
 

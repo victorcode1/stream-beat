@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/features/settings/presentation/widgets/keep_screen_on_scope.dart';
 import 'package:flow_music/features/space_station/presentation/iss_globe_satellite.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
@@ -46,7 +47,7 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
     final radioQueue = ref.watch(radioQueueControllerProvider);
     final station = radioQueue.current;
 
-    return Scaffold(
+    final page = Scaffold(
       // La portada se desvanece sobre el fondo global de StreamBeat.
       backgroundColor: colors.surface.withValues(alpha: 0.58),
       extendBodyBehindAppBar: true,
@@ -186,6 +187,7 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
         },
       ),
     );
+    return KeepScreenOnScope(child: page);
   }
 
   String _stationSubtitle(RadioStation? station) {

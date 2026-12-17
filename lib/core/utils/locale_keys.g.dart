@@ -418,4 +418,6 @@ abstract class LocaleKeys {
   static const iss_source = 'iss_source';
   static const iss_over = 'iss_over';
   static const iss_ocean = 'iss_ocean';
+  static const keep_screen_on = 'keep_screen_on';
+  static const keep_screen_on_subtitle = 'keep_screen_on_subtitle';
 }

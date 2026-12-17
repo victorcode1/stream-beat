@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/features/settings/presentation/widgets/keep_screen_on_scope.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -79,7 +80,7 @@ class _FullscreenVideoPageState extends State<_FullscreenVideoPage> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: Colors.black,
       body: ValueListenableBuilder<VideoPlayerValue>(
         valueListenable: controller,
@@ -124,6 +125,7 @@ class _FullscreenVideoPageState extends State<_FullscreenVideoPage> {
         },
       ),
     );
+    return KeepScreenOnScope(child: page);
   }
 }
 

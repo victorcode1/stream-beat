@@ -1,3 +1,4 @@
+import 'package:flow_music/features/settings/presentation/widgets/keep_screen_on_scope.dart';
 import 'package:flow_music/features/space_station/presentation/iss_globe_satellite.dart';
 import 'package:flow_music/features/country_news/presentation/country_headlines.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
@@ -740,7 +741,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
     final favoritesController = ref.read(
       radioFavoritesControllerProvider.notifier,
     );
-    return DecoratedBox(
+    final page = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
@@ -873,6 +874,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
         ),
       ),
     );
+    return KeepScreenOnScope(child: page);
   }
 
   Widget _buildMap(BuildContext context, {required bool wide}) {
