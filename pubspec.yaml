@@ -49,6 +49,7 @@ dependencies:
   internet_connection_monitor: ^0.1.4
   satellite_observer: ^1.0.1
   wakelock_plus: ">=1.8.0 <1.8.1"
+  connectivity_plus: ">=7.3.1 <7.3.2"
 
 dev_dependencies:
   audioplayers_platform_interface: ^7.2.0

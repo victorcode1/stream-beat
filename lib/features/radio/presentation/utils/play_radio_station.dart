@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
+import 'package:flow_music/core/audio/mobile_audio_quality.dart';
 import 'package:flow_music/core/engagement/review_prompt_coordinator.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/history/presentation/controllers/playback_history_controller.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
+import 'package:flow_music/features/radio/data/radio_hls_quality.dart';
 import 'package:flow_music/features/radio/data/repositories/radio_browser_repository.dart';
 import 'package:flow_music/features/radio/data/station_removals_repository.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
@@ -83,6 +85,8 @@ Future<bool> _resolveAndPlay({
   required int requestId,
   RadioBrowserRepository? repository,
 }) async {
+  final quality = ref.read(mobileAudioQualityProvider(MobileAudioSource.radio));
+  final budgetFuture = quality.bitrateBudget();
   final ownsRepository = repository == null;
   final activeRepository = repository ?? RadioBrowserRepository();
   final stationId = station.stationUuid.isEmpty
@@ -106,8 +110,22 @@ Future<bool> _resolveAndPlay({
       artist: artist,
       artUrl: artUrl,
     );
-    var streamUrl = await activeRepository.countClickAndResolveUrl(station);
+    final originalUrl = await activeRepository.countClickAndResolveUrl(station);
+    final budget = await budgetFuture;
     if (!isCurrentRequest()) return false;
+
+    String? variant;
+    if (budget != null) {
+      final removals = await activeRepository.removalsRepository.load();
+      variant = await findRadioHlsVariant(
+        originalUrl,
+        isHls: station.hls == 1,
+        budget: budget,
+        allowsUrl: (url) => !removals.blocksUrl(url),
+      );
+    }
+    if (!isCurrentRequest()) return false;
+    var streamUrl = variant ?? originalUrl;
     _debugLogRadioStream(station, streamUrl);
     Object? finalPlaybackFailure;
 
@@ -127,19 +145,26 @@ Future<bool> _resolveAndPlay({
       shouldContinue: isCurrentRequest,
       attempt: () async {
         if (!isCurrentRequest()) throw const _PlaybackSuperseded();
+        final startup = Stopwatch()..start();
         await playResolvedStream();
+        if (budget != null && isCurrentRequest()) {
+          quality.recordStart(startup.elapsed);
+        }
       },
       retryAttempt: () async {
         if (!isCurrentRequest()) throw const _PlaybackSuperseded();
-        streamUrl = await activeRepository.refreshResolvedUrl(
-          station,
-          fallbackUrl: streamUrl,
-        );
+        streamUrl = variant != null
+            ? originalUrl
+            : await activeRepository.refreshResolvedUrl(
+                station,
+                fallbackUrl: originalUrl,
+              );
         if (!isCurrentRequest()) throw const _PlaybackSuperseded();
         _debugLogRadioStream(station, streamUrl, isRetry: true);
         await playResolvedStream();
       },
       onAutomaticRetry: (error) {
+        if (budget != null && isCurrentRequest()) quality.recordFailure();
         debugPrint('Radio playback failed; retrying automatically: $error');
         flowAudioHandler.continueMediaPreparation();
         if (!context.mounted || !isCurrentRequest()) return;

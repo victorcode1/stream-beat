@@ -415,5 +415,7 @@
   "iss_over": "Estación Espacial Internacional · sobre {}",
   "iss_ocean": "el océano",
   "keep_screen_on": "Mantener la pantalla encendida",
-  "keep_screen_on_subtitle": "Mientras el reproductor o el mapa estén abiertos."
+  "keep_screen_on_subtitle": "Mientras el reproductor o el mapa estén abiertos.",
+  "mobile_audio_quality": "Calidad automática con datos móviles",
+  "mobile_audio_quality_subtitle": "Ajusta la calidad al empezar, si hay varias disponibles."
 }

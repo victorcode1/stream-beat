@@ -415,5 +415,7 @@
   "iss_over": "International Space Station · over {}",
   "iss_ocean": "the ocean",
   "keep_screen_on": "Keep screen on",
-  "keep_screen_on_subtitle": "While the player or map is open."
+  "keep_screen_on_subtitle": "While the player or map is open.",
+  "mobile_audio_quality": "Automatic quality on mobile data",
+  "mobile_audio_quality_subtitle": "Adjusts quality at startup when multiple options are available."
 }
