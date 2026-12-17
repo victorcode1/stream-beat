@@ -413,5 +413,7 @@
   "iss_title": "International Space Station",
   "iss_source": "Orbital data from CelesTrak",
   "iss_over": "International Space Station · over {}",
-  "iss_ocean": "the ocean"
+  "iss_ocean": "the ocean",
+  "keep_screen_on": "Keep screen on",
+  "keep_screen_on_subtitle": "While the player or map is open."
 }

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/features/settings/presentation/widgets/keep_screen_on_scope.dart';
 import 'package:flow_music/features/space_station/presentation/iss_globe_satellite.dart';
 import 'package:flow_music/features/country_news/presentation/country_headlines.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
@@ -785,7 +786,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
 
     // Sin fondo propio: debajo se ve el fondo fijo de la app (esfera y red
     // de particulas), que asi se transforma en el planeta.
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: Colors.transparent,
       body: Stack(
         fit: StackFit.expand,
@@ -1025,6 +1026,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
         ],
       ),
     );
+    return KeepScreenOnScope(child: page);
   }
 
   List<RadioStation> get _stationsForSheet {

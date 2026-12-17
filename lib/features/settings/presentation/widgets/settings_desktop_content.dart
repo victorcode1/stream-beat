@@ -1,3 +1,4 @@
+import 'package:flow_music/features/settings/presentation/controllers/keep_screen_on_controller.dart';
 import 'package:flow_music/features/space_station/presentation/space_station_providers.dart';
 import 'package:flow_music/features/radio/presentation/widgets/add_station_dialog.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -112,6 +113,18 @@ class SettingsDesktopContent extends ConsumerWidget {
                         trailing: Switch.adaptive(
                           value: autoplayEnabled,
                           onChanged: autoplayController.setEnabled,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SettingsWebCard(
+                        icon: Icons.brightness_high_outlined,
+                        title: LocaleKeys.keep_screen_on.tr(),
+                        subtitle: LocaleKeys.keep_screen_on_subtitle.tr(),
+                        trailing: Switch.adaptive(
+                          value: ref.watch(keepScreenOnProvider),
+                          onChanged: ref
+                              .read(keepScreenOnProvider.notifier)
+                              .setEnabled,
                         ),
                       ),
                       const SizedBox(height: 14),

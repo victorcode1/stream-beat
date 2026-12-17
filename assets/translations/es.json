@@ -413,5 +413,7 @@
   "iss_title": "Estación Espacial Internacional",
   "iss_source": "Datos orbitales de CelesTrak",
   "iss_over": "Estación Espacial Internacional · sobre {}",
-  "iss_ocean": "el océano"
+  "iss_ocean": "el océano",
+  "keep_screen_on": "Mantener la pantalla encendida",
+  "keep_screen_on_subtitle": "Mientras el reproductor o el mapa estén abiertos."
 }
