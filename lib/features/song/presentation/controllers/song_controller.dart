@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer';
 
+import 'package:audio_service/audio_service.dart' show AudioProcessingState;
+import 'package:flow_music/core/audio/mobile_audio_quality.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/audio/background_time.dart';
@@ -9,6 +11,7 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/core/utils/main_controller.dart';
 import 'package:flow_music/features/autoplay/data/audio_cache_stub.dart'
     if (dart.library.io) 'package:flow_music/features/autoplay/data/audio_cache_io.dart';
+import 'package:flow_music/features/autoplay/data/autoplay_resolver.dart';
 import 'package:flow_music/features/autoplay/data/resolved_audio.dart';
 import 'package:flow_music/features/autoplay/data/shared_youtube_client.dart';
 import 'package:flow_music/features/autoplay/data/youtube_access_state.dart';
@@ -485,6 +488,11 @@ class SongController extends ChangeNotifier {
   Future<QueuedTrack?> freshStreamFor(String id) async {
     if (kIsWeb || _currentVideoId != id) return null;
     if (_currentMode != PlaybackMode.audio) return null;
+    final quality = ref.read(
+      mobileAudioQualityProvider(MobileAudioSource.music),
+    );
+    quality.recordFailure();
+    final budgetFuture = quality.bitrateBudget();
     final manifest = await getPlaybackManifest(
       sharedYoutubeExplode.videos.streamsClient,
       id,
@@ -492,6 +500,7 @@ class SongController extends ChangeNotifier {
     final stream = pickYoutubePlaybackStream(
       manifest,
       preferMuxed: _prefersMuxedStream,
+      bitrateBudget: await budgetFuture,
     );
     final item = _audioHandler.mediaItem.value;
     if (stream == null || item == null || item.id != id) return null;
@@ -729,6 +738,11 @@ class SongController extends ChangeNotifier {
       await _releaseVideoController();
       if (!_isCurrentPlaybackRequest(generation)) return;
 
+      final quality = ref.read(
+        mobileAudioQualityProvider(MobileAudioSource.music),
+      );
+      final budgetFuture = quality.bitrateBudget();
+      int? bitrateBudget;
       try {
         // Metadatos y manifiesto en paralelo con el cliente compartido: en
         // serie y con un cliente nuevo tardaban unos 3 s antes de sonar.
@@ -749,11 +763,13 @@ class SongController extends ChangeNotifier {
           videoId,
         );
         final videoInfo = await videoInfoFuture;
+        bitrateBudget = await budgetFuture;
         if (!_isCurrentPlaybackRequest(generation)) return;
         _videoInfo = videoInfo;
         final playbackStream = pickYoutubePlaybackStream(
           manifest,
           preferMuxed: _prefersMuxedStream,
+          bitrateBudget: bitrateBudget,
         );
         if (playbackStream == null) {
           throw StateError('No audio streams available for video: $videoId');
@@ -773,6 +789,7 @@ class SongController extends ChangeNotifier {
           'stream for $videoId ($audioMimeType)',
         );
 
+        final startup = Stopwatch()..start();
         await _audioHandler.playUrl(
           url: audioUrl,
           id: videoId,
@@ -786,6 +803,14 @@ class SongController extends ChangeNotifier {
           sourceContentLength: playbackStream.size.totalBytes,
         );
         if (!_isCurrentPlaybackRequest(generation)) return;
+        if (bitrateBudget != null) {
+          if (_audioHandler.playbackState.value.processingState ==
+              AudioProcessingState.ready) {
+            quality.recordStart(startup.elapsed);
+          } else {
+            quality.recordFailure();
+          }
+        }
         debugPrint('Audio player started');
       } catch (error, stackTrace) {
         if (!_isCurrentPlaybackRequest(generation)) return;
@@ -793,10 +818,14 @@ class SongController extends ChangeNotifier {
           'Primary YouTube audio failed for $videoId, trying Piped fallback: $error',
         );
         debugPrint('Stack trace: $stackTrace');
+        bitrateBudget ??= await budgetFuture;
+        if (!_isCurrentPlaybackRequest(generation)) return;
+        if (bitrateBudget != null) quality.recordFailure();
         final fallbackStarted = await _tryPlayPipedAudioFallback(
           videoId: videoId,
           knownDuration: knownDuration,
           fallbackDuration: _videoInfo?.duration,
+          bitrateBudget: bitrateBudget == null ? null : 64000,
           generation: generation,
         );
         if (!fallbackStarted) rethrow;
@@ -1401,7 +1430,10 @@ class SongController extends ChangeNotifier {
     _webVideoThumbnailUrl = streamInfo.thumbnailUrl;
   }
 
-  Future<_PipedStreamInfo> _fetchPipedStreamInfo(String videoId) async {
+  Future<_PipedStreamInfo> _fetchPipedStreamInfo(
+    String videoId, {
+    int? bitrateBudget,
+  }) async {
     final uri = Uri.parse('$_pipedApiBaseUrl/streams/$videoId');
     final response = await http.get(uri);
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -1416,7 +1448,10 @@ class SongController extends ChangeNotifier {
       throw const FormatException('Invalid Piped stream response.');
     }
 
-    final audioStream = _pickPipedAudioStream(decoded['audioStreams']);
+    final audioStream = _pickPipedAudioStream(
+      decoded['audioStreams'],
+      bitrateBudget: bitrateBudget,
+    );
     final videoStream = _pickPipedVideoStream(decoded['videoStreams']);
 
     return _PipedStreamInfo(
@@ -1434,9 +1469,13 @@ class SongController extends ChangeNotifier {
     required int generation,
     Duration? knownDuration,
     Duration? fallbackDuration,
+    int? bitrateBudget,
   }) async {
     try {
-      final streamInfo = await _fetchPipedStreamInfo(videoId);
+      final streamInfo = await _fetchPipedStreamInfo(
+        videoId,
+        bitrateBudget: bitrateBudget,
+      );
       if (!_isCurrentPlaybackRequest(generation)) return false;
       final audioUrl = streamInfo.audioUrl;
       if (audioUrl == null || audioUrl.isEmpty) return false;
@@ -1642,40 +1681,20 @@ class SongController extends ChangeNotifier {
     );
   }
 
-  _PipedAudioStream? _pickPipedAudioStream(Object? streams) {
-    if (streams is! List || streams.isEmpty) return null;
-    final typedStreams = streams
-        .whereType<Map>()
-        .map((stream) => Map<String, dynamic>.from(stream))
-        .where((stream) => (stream['url'] as String? ?? '').isNotEmpty)
-        .toList();
-    if (typedStreams.isEmpty) return null;
-
-    typedStreams.sort((a, b) {
-      if (_isApplePlatform) {
-        final aIsM4a = _isPipedM4a(a) ? 1 : 0;
-        final bIsM4a = _isPipedM4a(b) ? 1 : 0;
-        if (aIsM4a != bIsM4a) return bIsM4a.compareTo(aIsM4a);
-      }
-      final aIsOpus = a['format'] == 'WEBMA_OPUS' ? 1 : 0;
-      final bIsOpus = b['format'] == 'WEBMA_OPUS' ? 1 : 0;
-      if (aIsOpus != bIsOpus) return bIsOpus.compareTo(aIsOpus);
-      final aBitrate = a['bitrate'] as int? ?? 0;
-      final bBitrate = b['bitrate'] as int? ?? 0;
-      return bBitrate.compareTo(aBitrate);
-    });
-
-    final stream = typedStreams.first;
+  _PipedAudioStream? _pickPipedAudioStream(
+    Object? streams, {
+    int? bitrateBudget,
+  }) {
+    final stream = pickPipedAudioStream(
+      streams,
+      preferM4a: _isApplePlatform,
+      bitrateBudget: bitrateBudget,
+    );
+    if (stream == null) return null;
     return _PipedAudioStream(
       url: stream['url'] as String,
       mimeType: stream['mimeType'] as String? ?? 'audio/webm',
     );
-  }
-
-  bool _isPipedM4a(Map<String, dynamic> stream) {
-    final format = (stream['format'] as String? ?? '').toUpperCase();
-    final mimeType = (stream['mimeType'] as String? ?? '').toLowerCase();
-    return format.contains('M4A') || mimeType.contains('mp4');
   }
 
   String _youtubeThumbnailUrl(String videoId) {

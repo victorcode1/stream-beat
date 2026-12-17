@@ -50,6 +50,7 @@ class QueuedTrack {
     this.duration,
     this.filePath,
     this.url,
+    this.retryUrl,
     this.mimeType,
     this.requestHeaders = const {},
     this.proxyRemoteSource = false,
@@ -65,6 +66,7 @@ class QueuedTrack {
   /// Copia local (descarga, cache o modo sin conexion). Tiene prioridad.
   final String? filePath;
   final String? url;
+  final String? retryUrl;
   final String? mimeType;
   final Map<String, String> requestHeaders;
 
@@ -304,6 +306,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     required String artist,
     String? artUrl,
     String? mimeType,
+    String? retryUrl,
     Duration? canonicalDuration,
     Map<String, String> requestHeaders = const {},
     bool proxyRemoteSource = false,
@@ -317,6 +320,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
         artUrl: artUrl,
         duration: canonicalDuration,
         url: url,
+        retryUrl: retryUrl,
         mimeType: mimeType,
         requestHeaders: requestHeaders,
         proxyRemoteSource: proxyRemoteSource,
@@ -389,7 +393,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     } catch (error, stack) {
       if (!isCurrentLoad()) return;
       // Un enlace caducado o rechazado se pide de nuevo antes de rendirse.
-      if (_networkTrack != null && refreshStalledTrack != null) {
+      if (_canRefreshNetworkTrack) {
         debugPrint('Audio load failed for ${track.id}, retrying: $error');
         unawaited(_retryStalled(generation));
         return;
@@ -401,14 +405,24 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
-  Future<ja.AudioSource> _buildSource(QueuedTrack track) async {
+  Future<ja.AudioSource> _buildSource(
+    QueuedTrack track, {
+    bool isRetry = false,
+  }) async {
     final item = track.toMediaItem();
     final filePath = track.filePath;
     if (filePath != null && filePath.isNotEmpty) {
       return ja.AudioSource.file(filePath, tag: item);
     }
 
-    final url = track.url!;
+    final url = (isRetry ? track.retryUrl : null) ?? track.url!;
+    if (track.mimeType == 'application/vnd.apple.mpegurl') {
+      return ja.HlsAudioSource(
+        Uri.parse(url),
+        headers: track.requestHeaders,
+        tag: item,
+      );
+    }
     // El proxy entrega Content-Type, extension real y las cabeceras que
     // YouTube exige; AVPlayer rechaza las URLs firmadas sin extension.
     final playableUrl = track.proxyRemoteSource
@@ -688,15 +702,17 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     _maybeStartFadeOut(position);
   }
 
+  bool get _canRefreshNetworkTrack =>
+      _networkTrack != null &&
+      (refreshStalledTrack != null || _networkTrack?.retryUrl != null);
+
   void _onPlayerError(ja.PlayerException error) {
     debugPrint('Audio player error: ${error.code} ${error.message}');
     // Un fallo a mitad de una pista que ya sonaba (p. ej. se corto la red) no
     // debe detener el autoplay.
     if (!_currentStarted || _completionHandled) return;
     // Primero se intenta seguir desde donde iba con un enlace nuevo.
-    if (_networkTrack != null &&
-        refreshStalledTrack != null &&
-        _stallRetries < maxStallRetries) {
+    if (_canRefreshNetworkTrack && _stallRetries < maxStallRetries) {
       unawaited(_retryStalled(_sourceGeneration));
       return;
     }
@@ -1001,7 +1017,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       _queueGeneration++;
       _queuedNextId = null;
       _queuedNextTrack = null;
-      final source = await _buildSource(next);
+      final source = await _buildSource(next, isRetry: true);
       if (!_isCurrentSource(generation)) return;
       await _player
           .setAudioSources([source], initialPosition: position)

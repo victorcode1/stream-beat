@@ -420,4 +420,6 @@ abstract class LocaleKeys {
   static const iss_ocean = 'iss_ocean';
   static const keep_screen_on = 'keep_screen_on';
   static const keep_screen_on_subtitle = 'keep_screen_on_subtitle';
+  static const mobile_audio_quality = 'mobile_audio_quality';
+  static const mobile_audio_quality_subtitle = 'mobile_audio_quality_subtitle';
 }

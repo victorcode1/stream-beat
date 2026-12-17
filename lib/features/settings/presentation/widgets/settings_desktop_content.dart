@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/features/settings/presentation/controllers/keep_screen_on_controller.dart';
+import 'package:flow_music/features/settings/presentation/controllers/mobile_audio_quality_controller.dart';
 import 'package:flow_music/features/space_station/presentation/space_station_providers.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/audio_tools/presentation/controllers/audio_tools_controller.dart';
@@ -148,6 +149,18 @@ class SettingsDesktopContent extends ConsumerWidget {
                         trailing: Switch.adaptive(
                           value: autoplayEnabled,
                           onChanged: autoplayController.setEnabled,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SettingsWebCard(
+                        icon: Icons.network_cell_outlined,
+                        title: LocaleKeys.mobile_audio_quality.tr(),
+                        subtitle: LocaleKeys.mobile_audio_quality_subtitle.tr(),
+                        trailing: Switch.adaptive(
+                          value: ref.watch(mobileAudioQualityEnabledProvider),
+                          onChanged: ref
+                              .read(mobileAudioQualityEnabledProvider.notifier)
+                              .setEnabled,
                         ),
                       ),
                       const SizedBox(height: 14),

@@ -273,6 +273,34 @@ void main() {
       await player.positions.close();
     });
 
+    test(
+      'reloads the original HLS master if the cellular variant stalls',
+      () async {
+        final player = TestPlayer();
+        final handler = FlowAudioHandler(
+          audioPlayer: player,
+          stallTimeout: const Duration(milliseconds: 100),
+          stallCheckInterval: const Duration(milliseconds: 10),
+        );
+        addTearDown(player.positions.close);
+        addTearDown(handler.dispose);
+        handler.setSmoothTransitions(false);
+        await handler.playUrl(
+          url: 'https://station.test/low',
+          retryUrl: 'https://station.test/master',
+          mimeType: 'application/vnd.apple.mpegurl',
+          id: 'station',
+          title: 'Station',
+          artist: '',
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 170));
+        expect(player.loadedUrls.take(2), [
+          'https://station.test/low',
+          'https://station.test/master',
+        ]);
+      },
+    );
+
     test('reports an error after the last retry instead of hanging', () async {
       final player = TestPlayer();
       final handler = FlowAudioHandler(

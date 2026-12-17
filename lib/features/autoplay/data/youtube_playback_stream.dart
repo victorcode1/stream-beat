@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flow_music/core/audio/mobile_audio_quality.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -220,6 +221,7 @@ Future<StreamManifest> getPlaybackManifest(
 StreamInfo? pickYoutubePlaybackStream(
   StreamManifest manifest, {
   required bool preferMuxed,
+  int? bitrateBudget,
 }) {
   if (preferMuxed && manifest.muxed.isNotEmpty) {
     return manifest.muxed.sortByBitrate().last;
@@ -231,8 +233,18 @@ StreamInfo? pickYoutubePlaybackStream(
           stream.container == StreamContainer.mp4 ||
           stream.codec.subtype == 'mp4a.40.2',
     );
-    return (appleCompatible.isEmpty ? manifest.audioOnly : appleCompatible)
-        .withHighestBitrate();
+    final candidates = appleCompatible.isEmpty
+        ? manifest.audioOnly
+        : appleCompatible;
+    if (bitrateBudget != null) {
+      final selected = pickBitrateWithinBudget(
+        candidates,
+        bitrateBudget,
+        (stream) => stream.bitrate.bitsPerSecond,
+      );
+      if (selected != null) return selected;
+    }
+    return candidates.withHighestBitrate();
   }
 
   if (manifest.muxed.isNotEmpty) {

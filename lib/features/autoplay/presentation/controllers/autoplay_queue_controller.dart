@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flow_music/core/audio/mobile_audio_quality.dart';
 import 'package:flow_music/features/autoplay/data/autoplay_resolver.dart';
 import 'package:flow_music/features/autoplay/data/mix_playlist_repository.dart';
 import 'package:flow_music/features/autoplay/data/related_tracks_repository.dart';
@@ -108,7 +109,9 @@ final autoplayMixPageLoaderProvider = Provider<AutoplayMixPageLoader>((ref) {
 });
 
 final autoplayAudioResolverProvider = Provider<AutoplayAudioResolver>((ref) {
-  return resolveAudioFor;
+  final quality = ref.read(mobileAudioQualityProvider(MobileAudioSource.music));
+  return (suggestion) async =>
+      resolveAudioFor(suggestion, bitrateBudget: await quality.bitrateBudget());
 });
 
 class AutoplayQueueState {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flow_music/features/autoplay/data/autoplay_resolver.dart';
 import 'package:flow_music/features/autoplay/data/youtube_playback_stream.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,7 +8,7 @@ import 'package:http/testing.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 void main() {
-  final audio = AudioOnlyStreamInfo.fromJson({
+  final audioJson = <String, dynamic>{
     'videoId': {'value': 'video-id'},
     'tag': 140,
     'url': 'https://media.test/audio',
@@ -19,7 +20,8 @@ void main() {
     'fragments': <Map<String, dynamic>>[],
     'codec': 'audio/mp4',
     'audioTrack': null,
-  });
+  };
+  final audio = AudioOnlyStreamInfo.fromJson(audioJson);
   final smallMuxed = _muxed(tag: 18, bytes: 20, bitrate: 500000);
   final largeMuxed = _muxed(tag: 22, bytes: 40, bitrate: 1000000);
   final manifest = StreamManifest([audio, smallMuxed, largeMuxed]);
@@ -34,6 +36,66 @@ void main() {
     final selected = pickYoutubePlaybackStream(manifest, preferMuxed: false);
 
     expect(selected, same(audio));
+  });
+
+  test(
+    'chooses audio within the cellular budget and keeps muxed compatibility',
+    () {
+      final smallAudio = AudioOnlyStreamInfo.fromJson({
+        ...audioJson,
+        'tag': 139,
+        'bitrate': {'bitsPerSecond': 48000},
+      });
+      final available = StreamManifest([audio, smallAudio, smallMuxed]);
+      expect(
+        pickYoutubePlaybackStream(
+          available,
+          preferMuxed: false,
+          bitrateBudget: 64000,
+        ),
+        same(smallAudio),
+      );
+      expect(
+        pickYoutubePlaybackStream(
+          available,
+          preferMuxed: false,
+          bitrateBudget: 128000,
+        ),
+        same(audio),
+      );
+      expect(
+        pickYoutubePlaybackStream(
+          available,
+          preferMuxed: true,
+          bitrateBudget: 64000,
+        ),
+        same(smallMuxed),
+      );
+    },
+  );
+
+  test('selects a lower compatible fallback audio stream on cellular', () {
+    final formats = [
+      {'url': 'https://media.test/high', 'format': 'M4A', 'bitrate': 128000},
+      {'url': 'https://media.test/low', 'format': 'M4A', 'bitrate': 48},
+      {
+        'url': 'https://media.test/webm',
+        'format': 'WEBMA_OPUS',
+        'bitrate': 64000,
+      },
+    ];
+    expect(
+      pickPipedAudioStream(
+        formats,
+        preferM4a: true,
+        bitrateBudget: 64000,
+      )?['url'],
+      'https://media.test/low',
+    );
+    expect(
+      pickPipedAudioStream(formats, preferM4a: true)?['url'],
+      'https://media.test/high',
+    );
   });
 
   test('parseAudioFormats reads audio when the HLS list breaks the parser', () {

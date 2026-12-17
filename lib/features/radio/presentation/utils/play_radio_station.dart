@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart' show AudioProcessingState;
+import 'package:flow_music/core/audio/mobile_audio_quality.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/history/data/playback_history_entry.dart';
 import 'package:flow_music/features/history/presentation/controllers/playback_history_controller.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
+import 'package:flow_music/features/radio/data/radio_hls_quality.dart';
 import 'package:flow_music/features/radio/data/repositories/radio_browser_repository.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
@@ -124,6 +127,8 @@ Future<void> _resolveAndPlay({
   required RadioStation station,
 }) async {
   final repository = RadioBrowserRepository();
+  final quality = ref.read(mobileAudioQualityProvider(MobileAudioSource.radio));
+  final budgetFuture = quality.bitrateBudget();
   final queue = ref.read(radioQueueControllerProvider.notifier);
   final song = ref.read(songController);
   final history = ref.read(playbackHistoryControllerProvider.notifier);
@@ -132,21 +137,31 @@ Future<void> _resolveAndPlay({
     final artwork = repository
         .resolveArtworkUrl(station)
         .timeout(const Duration(seconds: 3), onTimeout: () => null);
-    final streamUrl = await repository
+    final originalUrl = await repository
         .countClickAndResolveUrl(station)
         .timeout(
           const Duration(seconds: 5),
           onTimeout: () => station.streamUrl,
         );
+    final budget = await budgetFuture;
+    if (!queue.isCurrentPlaybackRequest(request)) return;
+    final variant = await findRadioHlsVariant(
+      originalUrl,
+      isHls: station.rawData['hls']?.toString() == '1',
+      budget: budget,
+    );
     final artUrl = await artwork;
     if (!queue.isCurrentPlaybackRequest(request)) return;
     if (song.currentVideoId != null) {
       await song.clearSongPlayback();
       if (!queue.isCurrentPlaybackRequest(request)) return;
     }
+    final startup = Stopwatch()..start();
     await flowAudioHandler.playUrl(
-      url: streamUrl,
-      id: station.stationUuid.isEmpty ? streamUrl : station.stationUuid,
+      url: variant ?? originalUrl,
+      retryUrl: variant == null ? null : originalUrl,
+      mimeType: variant == null ? null : 'application/vnd.apple.mpegurl',
+      id: station.stationUuid.isEmpty ? originalUrl : station.stationUuid,
       title: station.name,
       artist: [
         if (station.country.isNotEmpty) station.country,
@@ -156,6 +171,14 @@ Future<void> _resolveAndPlay({
       artUrl: artUrl,
     );
     if (!queue.isCurrentPlaybackRequest(request)) return;
+    if (budget != null) {
+      if (flowAudioHandler.playbackState.value.processingState ==
+          AudioProcessingState.ready) {
+        quality.recordStart(startup.elapsed);
+      } else {
+        quality.recordFailure();
+      }
+    }
     await history.recordRadio(
       stationId: station.stationUuid.isEmpty
           ? station.streamUrl
@@ -165,6 +188,8 @@ Future<void> _resolveAndPlay({
       artworkUrl: artUrl ?? '',
     );
   } catch (_) {
+    if (!context.mounted || !queue.isCurrentPlaybackRequest(request)) return;
+    if (await budgetFuture != null) quality.recordFailure();
     if (!context.mounted || !queue.isCurrentPlaybackRequest(request)) return;
     ScaffoldMessenger.maybeOf(
       context,
