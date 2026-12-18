@@ -43,8 +43,8 @@ export default function DownloadPage() {
           </p>
         </div>
         <PhoneScreenshot
-          name="radio"
-          alt="Emisoras de radio en la aplicación StreamBeat"
+          name="player"
+          alt="Reproductor de StreamBeat Radio con Caracol Radio en vivo"
           priority
         />
       </section>

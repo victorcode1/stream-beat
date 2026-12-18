@@ -132,6 +132,21 @@ a:focus-visible {
   outline-offset: 3px;
 }
 
+.app-screenshots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 16px;
+}
+
+.app-screenshots figure { margin: 0; }
+.app-screenshots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+}
+.app-screenshots figcaption { margin-top: 8px; }
+
 footer {
   margin-top: 52px;
   color: #8195a2;

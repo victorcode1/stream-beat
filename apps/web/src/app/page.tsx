@@ -72,8 +72,8 @@ export default function Home() {
           <span className="orbit-dot dot-two" />
           <span className="visual-caption caption-top">De aquí. De allá.</span>
           <PhoneScreenshot
-            name="home"
-            alt="Inicio de StreamBeat con recomendaciones y emisoras escuchadas recientemente"
+            name="player"
+            alt="Caracol Radio en vivo en el reproductor de StreamBeat"
             priority
           />
           <span className="visual-caption caption-bottom">
@@ -189,19 +189,19 @@ export default function Home() {
         <div className="screenshot-gallery">
           {[
             {
-              name: "home" as const,
-              title: "Descubre",
-              text: "Un punto de partida para encontrar tu próxima emisora.",
+              name: "map" as const,
+              title: "Mapa mundial",
+              text: "Toca una bandera en el planeta para explorar las emisoras de ese país.",
             },
             {
-              name: "radio" as const,
-              title: "Explora",
+              name: "explore" as const,
+              title: "Explorar emisoras",
               text: "Radio por país y género, con tus favoritas siempre a mano.",
             },
             {
-              name: "map" as const,
-              title: "Recorre",
-              text: "Un mapa para descubrir sonidos de otros lugares.",
+              name: "player" as const,
+              title: "Reproductor en vivo",
+              text: "Escucha tu emisora y explora otros países desde el reproductor.",
             },
           ].map((shot) => (
             <figure key={shot.name}>
