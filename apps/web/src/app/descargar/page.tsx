@@ -2,9 +2,10 @@ import { DownloadOptions } from "@/components/download-options";
 import { PhoneScreenshot } from "@/components/phone-screenshot";
 import { Faq } from "@/components/faq";
 import { pageMetadata } from "@/lib/metadata";
+import { site } from "@/lib/site";
 export const metadata = pageMetadata(
-  "Descargar para iPhone, iPad y Android",
-  "Instala StreamBeat desde App Store o Google Play. Escucha radio en vivo, explora el mapa y guarda tus favoritas sin crear una cuenta.",
+  "Descargar para macOS, iPhone, iPad y Android",
+  "Descarga los instaladores DMG de StreamBeat Radio y StreamBeat Music para Mac, o instala la edición de radio desde App Store o Google Play.",
   "/descargar",
 );
 export default function DownloadPage() {
@@ -46,6 +47,31 @@ export default function DownloadPage() {
           alt="Emisoras de radio en la aplicación StreamBeat"
           priority
         />
+      </section>
+      <section
+        className="container mac-downloads"
+        id="macos"
+        aria-labelledby="mac-download-title"
+      >
+        <h2 id="mac-download-title">Descarga directa para Mac</h2>
+        <p>
+          macOS 12 o posterior. Compatible con Apple Silicon e Intel. Abre el
+          DMG y arrastra la app a Aplicaciones.
+        </p>
+        <div className="mac-download-grid">
+          {site.macDownloads.map((edition) => (
+            <article key={edition.branch}>
+              <h3>{edition.name}</h3>
+              <p>{edition.description}</p>
+              <p>
+                Rama <code>{edition.branch}</code> · Versión {edition.version}
+              </p>
+              <a className="button button-small" href={edition.url}>
+                Descargar {edition.name} (.dmg)
+              </a>
+            </article>
+          ))}
+        </div>
       </section>
       <Faq />
     </>
