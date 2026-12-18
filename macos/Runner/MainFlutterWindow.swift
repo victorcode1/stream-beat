@@ -4,6 +4,7 @@ import WebKit
 
 class MainFlutterWindow: NSWindow {
   private var webCookiesChannel: FlutterMethodChannel?
+  private var songRecognitionChannel: SongRecognitionChannel?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -12,11 +13,12 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    songRecognitionChannel = SongRecognitionChannel(
+      messenger: flutterViewController.engine.binaryMessenger
+    )
     webCookiesChannel = makeWebCookiesChannel(
       messenger: flutterViewController.engine.binaryMessenger
     )
-
-    self.title = "StreamBeat"
 
     // El diseno de escritorio ya no depende del ancho de la ventana: el shell
     // (sidebar de 232pt + contenido) se dibuja siempre en macOS, asi que el
@@ -28,6 +30,9 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+    if let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String {
+      self.title = appName
+    }
   }
 }
 
