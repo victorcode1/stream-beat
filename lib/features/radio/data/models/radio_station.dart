@@ -76,6 +76,7 @@ class RadioStation {
   }
 
   String get streamUrl => urlResolved.isNotEmpty ? urlResolved : url;
+  bool get isCustomStation => stationUuid.startsWith('custom-');
   bool get isPlayable => streamUrl.isNotEmpty;
   bool get hasGeoPoint => latitude != null && longitude != null;
 

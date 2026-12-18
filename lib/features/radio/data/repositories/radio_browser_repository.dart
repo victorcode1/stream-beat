@@ -17,15 +17,15 @@ class RadioBrowserRepository {
     'fi1.api.radio-browser.info',
     'de1.api.radio-browser.info',
     'de2.api.radio-browser.info',
-    'nl1.api.radio-browser.info',
-    'at1.api.radio-browser.info',
   ];
   static const _discoveryTimeout = Duration(seconds: 4);
   static const _requestTimeout = Duration(seconds: 8);
+  static const _maximumServersPerRequest = 3;
 
   final http.Client _client;
   List<String>? _hosts;
-  int _hostIndex = 0;
+  Future<List<String>>? _hostsFuture;
+  String? _preferredHost;
 
   Future<List<RadioStation>> topStations({int limit = 30}) async {
     return _getStations('/json/stations/topclick/$limit', {
@@ -77,7 +77,9 @@ class RadioBrowserRepository {
   }
 
   Future<String> countClickAndResolveUrl(RadioStation station) async {
-    if (station.stationUuid.isEmpty) return station.streamUrl;
+    if (station.stationUuid.isEmpty || station.isCustomStation) {
+      return station.streamUrl;
+    }
 
     try {
       final response = await _get('/json/url/${station.stationUuid}');
@@ -155,16 +157,21 @@ class RadioBrowserRepository {
     Map<String, String>? queryParameters,
   ]) async {
     final hosts = await _resolveHosts();
+    final preferred = _preferredHost;
+    final discovered = <String>{?preferred, ...hosts};
+    final orderedHosts = <String>{
+      ...discovered.take(_maximumServersPerRequest - 1),
+      ..._knownHosts,
+    }.take(_maximumServersPerRequest);
     Object? lastError;
-    for (var attempt = 0; attempt < hosts.length; attempt++) {
-      final index = (_hostIndex + attempt) % hosts.length;
-      final uri = Uri.https(hosts[index], path, queryParameters);
+    for (final host in orderedHosts) {
+      final uri = Uri.https(host, path, queryParameters);
       try {
         final response = await _client
             .get(uri, headers: _headers)
             .timeout(_requestTimeout);
         if (response.statusCode >= 200 && response.statusCode < 300) {
-          _hostIndex = index;
+          _preferredHost = host;
           return response;
         }
         lastError = RadioBrowserException(
@@ -174,14 +181,21 @@ class RadioBrowserRepository {
         lastError = error;
       }
     }
+    if (identical(_hosts, hosts) && _preferredHost == preferred) {
+      _hosts = null;
+      _preferredHost = null;
+    }
     if (lastError is RadioBrowserException) throw lastError;
     throw RadioBrowserException('Radio Browser unreachable: $lastError');
   }
 
-  Future<List<String>> _resolveHosts() async {
+  Future<List<String>> _resolveHosts() {
     final cached = _hosts;
-    if (cached != null) return cached;
+    if (cached != null) return Future.value(cached);
+    return _hostsFuture ??= _discoverHosts();
+  }
 
+  Future<List<String>> _discoverHosts() async {
     final discovered = <String>[];
     try {
       final response = await _client
@@ -201,7 +215,10 @@ class RadioBrowserRepository {
       // Sin descubrimiento: bastan los espejos conocidos.
     }
 
-    return _hosts = {...discovered, ..._knownHosts}.toList();
+    final result = discovered.toList(growable: false);
+    _hosts = result;
+    _hostsFuture = null;
+    return result;
   }
 
   Map<String, String> get _headers => const {

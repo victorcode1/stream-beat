@@ -4,6 +4,7 @@ import 'package:flow_music/features/settings/presentation/controllers/mobile_aud
 import 'package:flow_music/features/space_station/presentation/space_station_providers.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/audio_tools/presentation/controllers/audio_tools_controller.dart';
+import 'package:flow_music/features/radio/presentation/widgets/add_station_dialog.dart';
 import 'package:flow_music/features/settings/presentation/controllers/accent_color_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/audio_download_quality_controller.dart';
 import 'package:flow_music/features/settings/presentation/controllers/auto_close_controller.dart';
@@ -197,6 +198,17 @@ class SettingsDesktopContent extends ConsumerWidget {
                           onChanged: ref
                               .read(particleSphereEnabledProvider.notifier)
                               .setEnabled,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      SettingsWebCard(
+                        icon: Icons.add_link_rounded,
+                        title: LocaleKeys.add_stations.tr(),
+                        subtitle: LocaleKeys.add_stations_subtitle.tr(),
+                        trailing: FilledButton.tonalIcon(
+                          onPressed: () => showAddStationDialog(context, ref),
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text(LocaleKeys.add_stations.tr()),
                         ),
                       ),
                       const SizedBox(height: 14),

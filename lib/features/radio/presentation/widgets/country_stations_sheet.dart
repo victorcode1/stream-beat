@@ -53,14 +53,23 @@ class CountryStationsSheet extends StatefulWidget {
 }
 
 class _CountryStationsSheetState extends State<CountryStationsSheet> {
-  late Future<List<RadioStation>> _stations = _fetch();
+  late Future<List<RadioStation>?> _stations = _fetch();
 
-  Future<List<RadioStation>> _fetch() async {
-    final stations = await widget.load(widget.country.code);
-    return stations.where((s) => s.isPlayable).toList(growable: false);
+  Future<List<RadioStation>?> _fetch() async {
+    try {
+      final stations = await widget.load(widget.country.code);
+      return stations.where((s) => s.isPlayable).toList(growable: false);
+    } on Exception {
+      return null;
+    }
   }
 
-  void _retry() => setState(() => _stations = _fetch());
+  void _retry() {
+    final stations = _fetch();
+    setState(() {
+      _stations = stations;
+    });
+  }
 
   void _play(List<RadioStation> stations, int index) {
     Navigator.of(context).pop();
@@ -89,20 +98,20 @@ class _CountryStationsSheetState extends State<CountryStationsSheet> {
             ),
           ),
           Expanded(
-            child: FutureBuilder<List<RadioStation>>(
+            child: FutureBuilder<List<RadioStation>?>(
               future: _stations,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (snapshot.hasError) {
+                final stations = snapshot.data;
+                if (stations == null) {
                   return _Message(
                     text: LocaleKeys.radio_map_error.tr(),
                     actionLabel: LocaleKeys.radio_map_retry.tr(),
                     onAction: _retry,
                   );
                 }
-                final stations = snapshot.data ?? const [];
                 if (stations.isEmpty) {
                   return _Message(text: LocaleKeys.no_radio_results.tr());
                 }
