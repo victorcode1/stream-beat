@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -175,7 +174,7 @@ class _PlanetMorphAnchorState extends State<PlanetMorphAnchor>
 /// - En reposo se repinta a [idleFps] con un temporizador, no en cada refresco
 ///   de pantalla (que en iPhone puede ser 120 Hz). Solo mientras hay
 ///   remolinos sube a [activeFps].
-/// - Se detiene con la app en segundo plano o con «reducir movimiento».
+/// - Se detiene al ocultar la app o con «reducir movimiento».
 /// - Reutiliza los mismos buffers en cada cuadro: no crea basura.
 /// - La fisica solo corre mientras quedan particulas fuera de su sitio.
 /// - Pinta con `drawRawPoints`, una llamada por banda de profundidad.
@@ -231,7 +230,6 @@ class _ParticleSphereState extends State<ParticleSphere> {
   late _SphereCloud _cloud;
   Timer? _timer;
   int _timerFps = 0;
-  bool _foreground = true;
 
   /// Avance de la transformacion en planeta (0 esfera, 1 planeta).
   double _morph = 0;
@@ -252,17 +250,25 @@ class _ParticleSphereState extends State<ParticleSphere> {
   void initState() {
     super.initState();
     _cloud = _SphereCloud.generate(widget.particleCount);
-    _lifecycle = AppLifecycleListener(
-      onStateChange: (state) {
-        _foreground = state == AppLifecycleState.resumed;
-        _syncTimer();
-      },
-    );
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncTimer());
     widget.pointer?.addListener(_onPointer);
     particlePlanetTarget.addListener(_onPlanet);
     particleTransitionSignal.addListener(_onTransitionSignal);
     _onPlanet();
     _syncTimer();
+  }
+
+  bool get _windowVisible {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) return true;
+    // Una ventana de escritorio puede seguir visible aunque pierda el foco.
+    if (kIsWeb || state != AppLifecycleState.inactive) return false;
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux => true,
+      _ => false,
+    };
   }
 
   void _onTransitionSignal() {
@@ -370,11 +376,11 @@ class _ParticleSphereState extends State<ParticleSphere> {
   }
 
   bool get _running =>
-      _foreground && widget.visible && !widget.paused && !_hidden;
+      _windowVisible && widget.visible && !widget.paused && !_hidden;
 
   bool get _fast => _cloud.active || _morphing || _transitioning;
 
-  /// Corre solo en primer plano y sin pausa; al parar conserva el angulo.
+  /// Conserva el ángulo al pausar u ocultar la animación.
   void _syncTimer() {
     if (!_running) {
       _stopTimer();
