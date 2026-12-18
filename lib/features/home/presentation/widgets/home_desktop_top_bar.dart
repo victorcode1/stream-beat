@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/consts/enums.dart';
@@ -43,6 +44,7 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
   /// Busquedas recientes y sugerencias de YouTube Music en el desplegable.
   static const _maxRecentOptions = 4;
   static const _maxSuggestionOptions = 6;
+  static const double _searchWidth = 440;
 
   late final FocusNode _focusNode;
 
@@ -77,16 +79,10 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
         : const <String>[];
     final playlistItem = ref.watch(songController).currentPlaylistItem;
     final railVisible = ref.watch(desktopQueueRailVisibleProvider);
-    final searchFocused = _focusNode.hasFocus;
 
     return Container(
       height: FlowDesktopTheme.topBarHeight,
       padding: const EdgeInsets.symmetric(horizontal: 22),
-      // Translúcida para que se vea el fondo de colores del tema de la app.
-      decoration: BoxDecoration(
-        color: colors.surface.withValues(alpha: 0.32),
-        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
-      ),
       child: SafeArea(
         bottom: false,
         child: Row(
@@ -95,122 +91,26 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.onToggleMenu != null) ...[
-                      IconButton(
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).openAppDrawerTooltip,
-                        onPressed: widget.onToggleMenu,
-                        icon: const Icon(Icons.menu_rounded),
-                        color: colors.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: theme
-                            .extension<FlowThemeExtras>()
-                            ?.primaryGradient,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: SizedBox.square(
-                        dimension: 30,
-                        child: Icon(
-                          Icons.graphic_eq_rounded,
-                          color: colors.onPrimary,
-                          size: 16,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        Variables.name.value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                child: HomeDesktopBrand(onToggleMenu: widget.onToggleMenu),
               ),
             ),
-            // El contenedor dibuja el borde de foco de toda la barra.
-            if (searchScope != null)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOut,
-                width: 440,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(
-                    FlowDesktopTheme.pillRadius,
-                  ),
-                  border: Border.all(
-                    color: searchFocused ? colors.primary : colors.outline,
-                  ),
-                ),
-                padding: const EdgeInsets.only(left: 16, right: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.search_rounded,
-                      color: searchFocused
-                          ? colors.primary
-                          : FlowDesktopTheme.faint(colors),
-                      size: 17,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: searchScope == HomeSearchScope.music
-                          ? _musicSearchAutocomplete(
-                              controller: searchController,
-                              history: searchHistory,
-                              theme: theme,
-                              colors: colors,
-                            )
-                          : _searchTextField(
-                              controller: searchController,
-                              theme: theme,
-                              colors: colors,
-                              hintText: searchScope.hintKey.tr(),
-                            ),
-                    ),
-                    ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: searchController,
-                      builder: (context, value, _) {
-                        if (value.text.isEmpty) return const SizedBox.shrink();
-                        return IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: LocaleKeys.clear.tr(),
-                          icon: const Icon(Icons.close_rounded, size: 17),
-                          onPressed: () {
-                            searchController.clear();
-                            if (searchScope == HomeSearchScope.music) {
-                              widget.query('');
-                            }
-                            _focusNode.requestFocus();
-                          },
-                        );
-                      },
-                    ),
-                    VoiceSearchButton(
-                      key: ValueKey(searchScope),
-                      onResult: (text) => _applyVoiceSearch(
-                        searchController,
-                        searchScope,
-                        text,
-                      ),
-                    ),
-                  ],
+            if (searchScope == HomeSearchScope.music)
+              _musicSearchAutocomplete(
+                controller: searchController,
+                history: searchHistory,
+                theme: theme,
+                colors: colors,
+              )
+            else if (searchScope != null)
+              _searchPill(
+                controller: searchController,
+                scope: searchScope,
+                colors: colors,
+                field: _searchTextField(
+                  controller: searchController,
+                  theme: theme,
+                  colors: colors,
+                  hintText: searchScope.hintKey.tr(),
                 ),
               ),
             // Acciones a la derecha.
@@ -230,13 +130,16 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
                           audio: playlistItem,
                         ),
                       ),
-                    _HomeDesktopTopIconButton(
-                      icon: Icons.queue_music_rounded,
-                      tooltip: LocaleKeys.queue.tr(),
-                      selected: railVisible,
-                      onPressed: ref
-                          .read(desktopQueueRailVisibleProvider.notifier)
-                          .toggle,
+                    TapRegion(
+                      groupId: desktopQueueTapGroup,
+                      child: _HomeDesktopTopIconButton(
+                        icon: Icons.queue_music_rounded,
+                        tooltip: LocaleKeys.queue.tr(),
+                        selected: railVisible,
+                        onPressed: ref
+                            .read(desktopQueueRailVisibleProvider.notifier)
+                            .toggle,
+                      ),
                     ),
                     // Cuenta de YouTube Music, como junto al titulo en movil.
                     if (youtubeAccountAvailable) ...[
@@ -272,12 +175,69 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
     }
   }
 
+  /// Pastilla de busqueda: lupa, campo, borrar y voz. En Musica es tambien el
+  /// ancla del desplegable, que asi se abre justo debajo y con su mismo ancho.
+  Widget _searchPill({
+    required TextEditingController controller,
+    required HomeSearchScope scope,
+    required ColorScheme colors,
+    required Widget field,
+  }) {
+    final focused = _focusNode.hasFocus;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      width: _searchWidth,
+      height: 40,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(FlowDesktopTheme.pillRadius),
+        border: Border.all(color: focused ? colors.primary : colors.outline),
+      ),
+      padding: const EdgeInsets.only(left: 16, right: 8),
+      child: Row(
+        children: [
+          Icon(
+            Icons.search_rounded,
+            color: focused ? colors.primary : FlowDesktopTheme.faint(colors),
+            size: 17,
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: field),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, _) {
+              if (value.text.isEmpty) return const SizedBox.shrink();
+              return IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: LocaleKeys.clear.tr(),
+                icon: const Icon(Icons.close_rounded, size: 17),
+                onPressed: () {
+                  controller.clear();
+                  if (scope == HomeSearchScope.music) widget.query('');
+                  _focusNode.requestFocus();
+                },
+              );
+            },
+          ),
+          VoiceSearchButton(
+            key: ValueKey(scope),
+            onResult: (text) => _applyVoiceSearch(controller, scope, text),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _musicSearchAutocomplete({
     required TextEditingController controller,
     required List<String> history,
     required ThemeData theme,
     required ColorScheme colors,
   }) {
+    final historyController = ref.read(
+      searchHistoryControllerProvider.notifier,
+    );
     return RawAutocomplete<String>(
       textEditingController: controller,
       focusNode: _focusNode,
@@ -311,147 +271,51 @@ class _HomeDesktopTopBarState extends ConsumerState<HomeDesktopTopBar> {
         ];
       },
       onSelected: (query) {
-        unawaited(
-          ref.read(searchHistoryControllerProvider.notifier).record(query),
-        );
+        unawaited(historyController.record(query));
         widget.query(query);
       },
+      // La pastilla entera es el campo del autocompletado: Flutter coloca el
+      // desplegable bajo el campo y con su ancho, y si fuera solo el texto
+      // quedaria corrido a la derecha de la lupa y montado sobre la barra.
       fieldViewBuilder: (context, textController, focusNode, onSubmitted) {
-        return _searchTextField(
+        return _searchPill(
           controller: textController,
-          focusNode: focusNode,
-          theme: theme,
+          scope: HomeSearchScope.music,
           colors: colors,
-          hintText: LocaleKeys.search_music.tr(),
-          onChanged: widget.query,
-          onSubmitted: (value) {
-            final query = normalizeSearchQuery(value);
-            if (query.isEmpty) return;
-            textController.value = TextEditingValue(
-              text: query,
-              selection: TextSelection.collapsed(offset: query.length),
-            );
-            unawaited(
-              ref.read(searchHistoryControllerProvider.notifier).record(query),
-            );
-            widget.query(query);
-            onSubmitted();
-          },
-        );
-      },
-      optionsViewBuilder: (context, onSelected, options) {
-        // El desplegable se monta en el Overlay del Navigator, fuera del
-        // `Theme` de escritorio que HomePage aplica solo a su rama. Sin
-        // re-aplicarlo hereda el tema movil y el panel sale con pastillas
-        // negras de 18px y el violeta del fondo ambiente. Ademas el
-        // `surfaceContainer` del diseno es blanco al 4.5% (translucido), asi
-        // que aqui el panel usa `surfaceBright`: el mismo tono opaco con el
-        // que el rediseno pinta menus y dialogos.
-        final desktopTheme = FlowDesktopTheme.of(Theme.of(context));
-        final desktopColors = desktopTheme.colorScheme;
-        return Theme(
-          data: desktopTheme.copyWith(
-            listTileTheme: desktopTheme.listTileTheme.copyWith(
-              tileColor: Colors.transparent,
-              iconColor: desktopColors.onSurfaceVariant,
-              textColor: desktopColors.onSurface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-            ),
-          ),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Material(
-              elevation: 8,
-              color: desktopColors.surfaceBright,
-              shadowColor: desktopColors.shadow.withValues(alpha: 0.24),
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 410,
-                  maxHeight: 360,
-                ),
-                child: SizedBox(
-                  width: 410,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (options.any(history.contains))
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 8, 2),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  LocaleKeys.recent_searches.tr(),
-                                  style: desktopTheme.textTheme.titleSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: () => ref
-                                    .read(
-                                      searchHistoryControllerProvider.notifier,
-                                    )
-                                    .clear(),
-                                child: Text(
-                                  LocaleKeys.clear_search_history.tr(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      Flexible(
-                        child: ListView(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          shrinkWrap: true,
-                          children: options
-                              .map(
-                                (query) => ListTile(
-                                  dense: true,
-                                  leading: Icon(
-                                    history.contains(query)
-                                        ? Icons.history_rounded
-                                        : Icons.search_rounded,
-                                    size: 18,
-                                  ),
-                                  title: Text(
-                                    query,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  onTap: () => onSelected(query),
-                                  trailing: !history.contains(query)
-                                      ? null
-                                      : IconButton(
-                                          tooltip: LocaleKeys
-                                              .remove_search_history_item
-                                              .tr(),
-                                          onPressed: () => ref
-                                              .read(
-                                                searchHistoryControllerProvider
-                                                    .notifier,
-                                              )
-                                              .remove(query),
-                                          iconSize: 16,
-                                          icon: const Icon(Icons.close_rounded),
-                                        ),
-                                ),
-                              )
-                              .toList(growable: false),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          field: _searchTextField(
+            controller: textController,
+            focusNode: focusNode,
+            theme: theme,
+            colors: colors,
+            hintText: LocaleKeys.search_music.tr(),
+            onChanged: widget.query,
+            onSubmitted: (value) {
+              final query = normalizeSearchQuery(value);
+              if (query.isEmpty) return;
+              textController.value = TextEditingValue(
+                text: query,
+                selection: TextSelection.collapsed(offset: query.length),
+              );
+              unawaited(historyController.record(query));
+              widget.query(query);
+              onSubmitted();
+            },
           ),
         );
       },
+      // El desplegable se monta en el Overlay del Navigator, fuera del `Theme`
+      // de escritorio que HomePage aplica solo a su rama: hay que re-aplicarlo.
+      optionsViewBuilder: (context, onSelected, options) => Theme(
+        data: FlowDesktopTheme.of(Theme.of(context)),
+        child: _SearchSuggestionsPanel(
+          options: options.toList(growable: false),
+          history: history,
+          query: normalizeSearchQuery(controller.text),
+          onSelected: onSelected,
+          onRemove: historyController.remove,
+          onClearHistory: historyController.clear,
+        ),
+      ),
     );
   }
 
@@ -526,6 +390,297 @@ class _HomeDesktopTopIconButton extends StatelessWidget {
           onPressed: onPressed,
         ),
       ),
+    );
+  }
+}
+
+/// Desplegable de sugerencias de busqueda: vidrio esmerilado del ancho de la
+/// pastilla, con las busquedas recientes arriba y las sugerencias debajo.
+class _SearchSuggestionsPanel extends StatelessWidget {
+  const _SearchSuggestionsPanel({
+    required this.options,
+    required this.history,
+    required this.query,
+    required this.onSelected,
+    required this.onRemove,
+    required this.onClearHistory,
+  });
+
+  final List<String> options;
+  final List<String> history;
+  final String query;
+  final ValueChanged<String> onSelected;
+  final ValueChanged<String> onRemove;
+  final VoidCallback onClearHistory;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final highlighted = AutocompleteHighlightedOption.of(context);
+    final radius = BorderRadius.circular(18);
+
+    final rows = <Widget>[];
+    if (options.any(history.contains)) {
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 0, 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  LocaleKeys.recent_searches.tr(),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: FlowDesktopTheme.faint(colors),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  textStyle: theme.textTheme.labelMedium,
+                ),
+                onPressed: onClearHistory,
+                child: Text(LocaleKeys.clear_search_history.tr()),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    for (final (index, option) in options.indexed) {
+      final fromHistory = history.contains(option);
+      // Separa las recientes de las sugerencias con una linea tenue.
+      if (index > 0 && !fromHistory && history.contains(options[index - 1])) {
+        rows.add(
+          Divider(height: 9, indent: 12, endIndent: 12, color: colors.outline),
+        );
+      }
+      rows.add(
+        _SearchSuggestionTile(
+          option: option,
+          query: query,
+          fromHistory: fromHistory,
+          highlighted: index == highlighted,
+          onTap: () => onSelected(option),
+          onRemove: fromHistory ? () => onRemove(option) : null,
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 140),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, child) => Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * -6),
+            child: child,
+          ),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? 0.45 : 0.14),
+                blurRadius: 32,
+                offset: const Offset(0, 16),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  // Fondo del tema translucido, con un toque del acento.
+                  color: Color.alphaBlend(
+                    colors.primary.withValues(alpha: 0.05),
+                    colors.surface.withValues(alpha: dark ? 0.78 : 0.9),
+                  ),
+                  borderRadius: radius,
+                  border: Border.all(color: colors.outline),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 380),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: ListView(
+                      padding: const EdgeInsets.all(6),
+                      shrinkWrap: true,
+                      children: rows,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fila de sugerencia: resalta lo que falta por escribir y se tine con el
+/// acento al pasar el cursor o al elegirla con las flechas del teclado.
+class _SearchSuggestionTile extends StatelessWidget {
+  const _SearchSuggestionTile({
+    required this.option,
+    required this.query,
+    required this.fromHistory,
+    required this.highlighted,
+    required this.onTap,
+    this.onRemove,
+  });
+
+  final String option;
+  final String query;
+  final bool fromHistory;
+  final bool highlighted;
+  final VoidCallback onTap;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final faint = FlowDesktopTheme.faint(colors);
+    final radius = BorderRadius.circular(12);
+    return Ink(
+      decoration: BoxDecoration(
+        color: highlighted
+            ? colors.primary.withValues(alpha: 0.14)
+            : Colors.transparent,
+        borderRadius: radius,
+      ),
+      child: InkWell(
+        borderRadius: radius,
+        hoverColor: colors.onSurface.withValues(alpha: 0.06),
+        onTap: onTap,
+        child: SizedBox(
+          height: 42,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 12,
+              right: onRemove == null ? 12 : 2,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  fromHistory ? Icons.history_rounded : Icons.search_rounded,
+                  size: 18,
+                  color: highlighted ? colors.primary : faint,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text.rich(
+                    _completionSpan(theme.textTheme.bodyMedium!, colors),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (onRemove case final remove?)
+                  IconButton(
+                    tooltip: LocaleKeys.remove_search_history_item.tr(),
+                    onPressed: remove,
+                    iconSize: 16,
+                    color: faint,
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Lo ya escrito queda tenue y la continuacion en negrita, como en los
+  /// buscadores; si la sugerencia no empieza por la consulta va entera.
+  TextSpan _completionSpan(TextStyle base, ColorScheme colors) {
+    final strong = base.copyWith(color: colors.onSurface);
+    final typed = query.toLowerCase();
+    final lower = option.toLowerCase();
+    if (typed.isEmpty ||
+        lower.length != option.length ||
+        !lower.startsWith(typed)) {
+      return TextSpan(text: option, style: strong);
+    }
+    return TextSpan(
+      style: strong,
+      children: [
+        TextSpan(
+          text: option.substring(0, typed.length),
+          style: TextStyle(color: colors.onSurfaceVariant),
+        ),
+        TextSpan(
+          text: option.substring(typed.length),
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+}
+
+/// Marca de escritorio: boton del menu, logo y nombre de la app. La comparten
+/// la barra superior y el drawer, que la repite en el mismo sitio al taparla.
+class HomeDesktopBrand extends StatelessWidget {
+  const HomeDesktopBrand({super.key, this.onToggleMenu});
+
+  final VoidCallback? onToggleMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (onToggleMenu case final toggle?) ...[
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
+            onPressed: toggle,
+            icon: const Icon(Icons.menu_rounded),
+            color: colors.onSurfaceVariant,
+          ),
+          const SizedBox(width: 6),
+        ],
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: theme.extension<FlowThemeExtras>()?.primaryGradient,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: SizedBox.square(
+            dimension: 30,
+            child: Icon(
+              Icons.graphic_eq_rounded,
+              color: colors.onPrimary,
+              size: 16,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Text(
+            Variables.name.value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

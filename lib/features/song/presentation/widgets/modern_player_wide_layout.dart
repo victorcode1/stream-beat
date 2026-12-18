@@ -14,6 +14,7 @@ import 'youtube_embed_view_stub.dart'
 class ModernPlayerWideLayout extends StatelessWidget {
   final ThemeData theme;
   final bool isDark;
+  final bool showBackground;
   final Gradient? backgroundGradient;
   final Color? backgroundColor;
   final bool isLoading;
@@ -46,6 +47,7 @@ class ModernPlayerWideLayout extends StatelessWidget {
     super.key,
     required this.theme,
     required this.isDark,
+    this.showBackground = true,
     this.backgroundGradient,
     this.backgroundColor,
     required this.isLoading,
@@ -69,27 +71,28 @@ class ModernPlayerWideLayout extends StatelessWidget {
     // radial del color de marca arriba y otro tenue abajo.
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: backgroundGradient,
-        color: backgroundColor ?? colors.surface,
+        gradient: showBackground ? backgroundGradient : null,
+        color: showBackground ? backgroundColor ?? colors.surface : null,
       ),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -1.1),
-                  radius: 1.1,
-                  colors: [
-                    colors.primary.withValues(alpha: isDark ? 0.26 : 0.12),
-                    colors.primary.withValues(alpha: isDark ? 0.08 : 0.04),
-                    Colors.transparent,
-                  ],
-                  stops: const [0, 0.4, 1],
+          if (showBackground)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -1.1),
+                    radius: 1.1,
+                    colors: [
+                      colors.primary.withValues(alpha: isDark ? 0.26 : 0.12),
+                      colors.primary.withValues(alpha: isDark ? 0.08 : 0.04),
+                      Colors.transparent,
+                    ],
+                    stops: const [0, 0.4, 1],
+                  ),
                 ),
               ),
             ),
-          ),
           if (isLoading)
             Center(
               child: Column(
@@ -113,17 +116,14 @@ class ModernPlayerWideLayout extends StatelessWidget {
               children: [
                 Expanded(child: _buildNowPlaying(context)),
                 if (sideRail != null && webEmbedVideoId == null)
-                  Container(
+                  SizedBox(
                     width: FlowDesktopTheme.sideRailWidth,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        left: BorderSide(color: colors.outlineVariant),
-                      ),
+                    child: Material(
                       color: colors.surfaceContainerLowest.withValues(
-                        alpha: isDark ? 0.4 : 1,
+                        alpha: isDark ? 0.27 : 0.55,
                       ),
+                      child: sideRail,
                     ),
-                    child: sideRail,
                   ),
               ],
             ),

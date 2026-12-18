@@ -26,7 +26,11 @@ class ArtistSongTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final background = theme.brightness == Brightness.dark
+        ? colors.scrim.withValues(alpha: 0.32)
+        : colors.surface.withValues(alpha: 0.72);
     return Semantics(
       button: true,
       selected: isCurrent,
@@ -34,9 +38,9 @@ class ArtistSongTile extends ConsumerWidget {
         color: isCurrent
             ? Color.alphaBlend(
                 colors.primary.withValues(alpha: 0.12),
-                colors.surfaceContainerHigh,
+                background,
               )
-            : colors.surfaceContainerHigh,
+            : background,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(

@@ -175,6 +175,7 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
         children: [
           Expanded(
             child: ModernPlayerWidget(
+              useSharedBackground: !widget.standalone,
               audioPlayer: controller.audioPlayer,
               videoController: controller.videoPlayerController,
               webEmbedVideoId: controller.webEmbedVideoId,
@@ -223,7 +224,14 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
               sourceLabel: isDesktop ? LocaleKeys.playing.tr() : null,
               // El boton de cola de la barra superior pliega el riel.
               sideRail: isDesktop && ref.watch(desktopQueueRailVisibleProvider)
-                  ? _PlayerQueueRail(lyricsQuery: lyricsQuery)
+                  ? TapRegion(
+                      groupId: desktopQueueTapGroup,
+                      behavior: HitTestBehavior.translucent,
+                      onTapUpOutside: (_) => ref
+                          .read(desktopQueueRailVisibleProvider.notifier)
+                          .close(),
+                      child: _PlayerQueueRail(lyricsQuery: lyricsQuery),
+                    )
                   : null,
               // En movil la letra va sobre la caratula; en escritorio, en
               // una pestaña del riel derecho.
@@ -459,7 +467,6 @@ class _PlayerQueueRailState extends ConsumerState<_PlayerQueueRail> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final controller = ref.watch(songController);
     final lyricsQuery = widget.lyricsQuery;
     final showLyrics = _showLyrics && lyricsQuery != null;
@@ -481,32 +488,24 @@ class _PlayerQueueRailState extends ConsumerState<_PlayerQueueRail> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Cabecera del mockup: el titulo se apoya en el borde inferior del
-          // riel con un subrayado de acento, en vez de flotar sobre una linea
-          // gris suelta.
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: colors.outlineVariant)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-              child: Row(
-                children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 6),
+            child: Row(
+              children: [
+                _RailTab(
+                  label: LocaleKeys.up_next.tr(),
+                  selected: !showLyrics,
+                  onTap: () => setState(() => _showLyrics = false),
+                ),
+                if (lyricsQuery != null) ...[
+                  const SizedBox(width: 20),
                   _RailTab(
-                    label: LocaleKeys.up_next.tr(),
-                    selected: !showLyrics,
-                    onTap: () => setState(() => _showLyrics = false),
+                    label: LocaleKeys.lyrics.tr(),
+                    selected: showLyrics,
+                    onTap: () => setState(() => _showLyrics = true),
                   ),
-                  if (lyricsQuery != null) ...[
-                    const SizedBox(width: 20),
-                    _RailTab(
-                      label: LocaleKeys.lyrics.tr(),
-                      selected: showLyrics,
-                      onTap: () => setState(() => _showLyrics = true),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
           ),
           Expanded(
@@ -518,6 +517,7 @@ class _PlayerQueueRailState extends ConsumerState<_PlayerQueueRail> {
                 : NowPlayingQueueView(
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 18),
                     reorderable: false,
+                    pinCurrent: true,
                     currentFallback: currentFallback,
                     onPlay: (track) => SongWidget.pageController.playFromQueue(
                       controller: ref.read(songController),
@@ -547,24 +547,33 @@ class _RailTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.only(bottom: 14),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: selected ? colors.primary : Colors.transparent,
-              width: 2,
-            ),
-          ),
-        ),
-        child: Text(
-          label,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: selected ? colors.primary : colors.onSurfaceVariant,
+    return Semantics(
+      selected: selected,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? colors.primary : colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Container(
+                width: 22,
+                height: 2,
+                decoration: BoxDecoration(
+                  color: selected ? colors.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+            ],
           ),
         ),
       ),

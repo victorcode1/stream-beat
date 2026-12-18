@@ -19,6 +19,8 @@ import 'package:flow_music/features/settings/presentation/controllers/particle_s
 import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
 import 'package:flow_music/features/song_recognition/presentation/widgets/song_recognition_view.dart';
 import 'package:flow_music/features/radio/presentation/widgets/radio_playlist_actions.dart';
+import 'package:flow_music/features/song/presentation/widgets/modern_player_hero.dart'
+    show playerOnDarkTheme;
 import 'package:flow_music/shared/widgets/particle_sphere.dart';
 import 'package:flow_music/shared/widgets/playing_bars_indicator.dart';
 import 'package:flutter/material.dart';
@@ -42,6 +44,15 @@ class RadioPlayerPage extends ConsumerStatefulWidget {
 class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
   @override
   Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= _wideBreakpoint;
+    if (!wide) return _buildPage(context, wide: false);
+    return Theme(
+      data: playerOnDarkTheme(Theme.of(context)),
+      child: Builder(builder: (context) => _buildPage(context, wide: true)),
+    );
+  }
+
+  Widget _buildPage(BuildContext context, {required bool wide}) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final radioQueue = ref.watch(radioQueueControllerProvider);
@@ -113,76 +124,72 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
           final subtitle = item?.artist ?? _stationSubtitle(station);
           final artUri = item?.artUri?.toString() ?? station?.artworkUrl ?? '';
 
-          final controls = _Controls(
-            wide: false,
-            hasNext: radioQueue.hasNext,
-            hasPrevious: radioQueue.hasPrevious,
-            onNext: radioQueue.hasNext
-                ? () => playNextRadioStation(context: context, ref: ref)
-                : null,
-            onPrevious: radioQueue.hasPrevious
-                ? () => playPreviousRadioStation(context: context, ref: ref)
-                : null,
+          final globe = _CountryGlobe(
+            station: station,
+            onStationSelected: (stations, index) => playRadioStation(
+              context: context,
+              ref: ref,
+              station: stations[index],
+              queue: stations,
+              index: index,
+            ),
           );
           final info = _StationInfo(
             artUri: artUri,
             title: title,
             subtitle: subtitle,
             colors: colors,
+            wide: wide,
           );
 
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              // Escritorio y web: portada cuadrada junto a la informacion, en
-              // vez de estirar un logo pequeno a todo lo ancho.
-              if (constraints.maxWidth >= _wideBreakpoint) {
-                return _WideLayout(
-                  artUri: artUri,
-                  colors: colors,
-                  info: info,
-                  controls: controls.copyWith(wide: true),
-                  constraints: constraints,
-                );
-              }
-              return Stack(
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                  SizedBox(
+                    height: MediaQuery.paddingOf(context).top + kToolbarHeight,
+                  ),
+                  if (wide)
+                    Expanded(
+                      child: Stack(
                         children: [
-                          SizedBox(
-                            height:
-                                MediaQuery.paddingOf(context).top +
-                                kToolbarHeight,
-                          ),
-                          Expanded(
-                            child: _CountryGlobe(
-                              station: station,
-                              onStationSelected: (stations, index) =>
-                                  playRadioStation(
-                                    context: context,
-                                    ref: ref,
-                                    station: stations[index],
-                                    queue: stations,
-                                    index: index,
-                                  ),
+                          Positioned.fill(child: globe),
+                          Align(
+                            alignment: AlignmentDirectional.bottomStart,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 440),
+                              child: info,
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          info,
-                          const SizedBox(height: 28),
-                          controls,
-                          const SizedBox(height: 40),
                         ],
                       ),
-                    ),
+                    )
+                  else ...[
+                    Expanded(child: globe),
+                    const SizedBox(height: 12),
+                    info,
+                  ],
+                  const SizedBox(height: 28),
+                  _Controls(
+                    hasNext: radioQueue.hasNext,
+                    hasPrevious: radioQueue.hasPrevious,
+                    onNext: radioQueue.hasNext
+                        ? () => playNextRadioStation(context: context, ref: ref)
+                        : null,
+                    onPrevious: radioQueue.hasPrevious
+                        ? () => playPreviousRadioStation(
+                            context: context,
+                            ref: ref,
+                          )
+                        : null,
                   ),
+                  SizedBox(height: wide ? 32 : 40),
                 ],
-              );
-            },
+              ),
+            ),
           );
         },
       ),
@@ -200,7 +207,7 @@ class _RadioPlayerPageState extends ConsumerState<RadioPlayerPage> {
   }
 }
 
-const double _wideBreakpoint = 840;
+const double _wideBreakpoint = 900;
 
 /// Planeta de particulas para cambiar de pais: mira al pais de la emisora y
 /// al tocar otra bandera muestra sus emisoras.
@@ -253,7 +260,7 @@ class _StationInfo extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.colors,
-    this.large = false,
+    required this.wide,
   });
 
   /// Imagen de la emisora; se muestra como avatar circular si existe.
@@ -261,35 +268,26 @@ class _StationInfo extends StatelessWidget {
   final String title;
   final String subtitle;
   final ColorScheme colors;
-  final bool large;
-
-  _StationInfo asLarge() => _StationInfo(
-    artUri: artUri,
-    title: title,
-    subtitle: subtitle,
-    colors: colors,
-    large: true,
-  );
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final titleStyle = large
-        ? theme.textTheme.displaySmall
-        : theme.textTheme.headlineMedium;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (large) ...[_LiveBadge(colors: colors), const SizedBox(height: 18)],
-        if (!large && artUri.isNotEmpty)
-          _StationAvatar(artUri: artUri, colors: colors),
+        if (artUri.isNotEmpty)
+          _StationAvatar(
+            artUri: artUri,
+            colors: colors,
+            bottomPadding: wide ? 32 : 18,
+          ),
         Text(
           title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: titleStyle?.copyWith(
+          style: theme.textTheme.headlineMedium?.copyWith(
             fontWeight: FontWeight.w900,
             letterSpacing: -0.6,
           ),
@@ -306,119 +304,9 @@ class _StationInfo extends StatelessWidget {
             ),
           ),
         ],
-        if (!large) ...[const SizedBox(height: 16), _LiveBadge(colors: colors)],
+        const SizedBox(height: 16),
+        _LiveBadge(colors: colors),
       ],
-    );
-  }
-}
-
-/// Diseno ancho: la portada desenfocada llena el fondo y encima van la
-/// caratula cuadrada y la columna de informacion y controles.
-class _WideLayout extends StatelessWidget {
-  const _WideLayout({
-    required this.artUri,
-    required this.colors,
-    required this.info,
-    required this.controls,
-    required this.constraints,
-  });
-
-  final String artUri;
-  final ColorScheme colors;
-  final _StationInfo info;
-  final _Controls controls;
-  final BoxConstraints constraints;
-
-  @override
-  Widget build(BuildContext context) {
-    final cover = math.min(
-      420.0,
-      math.min(constraints.maxHeight * 0.58, constraints.maxWidth * 0.38),
-    );
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              radius: 1.1,
-              colors: [
-                colors.surface.withValues(alpha: 0.1),
-                colors.surface.withValues(alpha: 0.75),
-              ],
-            ),
-          ),
-        ),
-        SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1080),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 48),
-                child: Row(
-                  children: [
-                    if (artUri.isNotEmpty) ...[
-                      _CoverCard(artUri: artUri, colors: colors, size: cover),
-                      const SizedBox(width: 56),
-                    ],
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          info.asLarge(),
-                          const SizedBox(height: 36),
-                          controls,
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Caratula cuadrada con sombra; el logo se ve nitido y sin recortes.
-class _CoverCard extends StatelessWidget {
-  const _CoverCard({
-    required this.artUri,
-    required this.colors,
-    required this.size,
-  });
-
-  final String artUri;
-  final ColorScheme colors;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        color: colors.surfaceContainerHigh,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 48,
-            offset: const Offset(0, 20),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Image.network(
-        artUri,
-        fit: BoxFit.cover,
-        filterQuality: FilterQuality.medium,
-        errorBuilder: (_, _, _) => _Placeholder(colors: colors),
-      ),
     );
   }
 }
@@ -426,10 +314,15 @@ class _CoverCard extends StatelessWidget {
 /// Imagen de la emisora en circulo, sobre el nombre. Si no carga no ocupa
 /// espacio: la pantalla queda con el fondo de particulas de la app.
 class _StationAvatar extends StatelessWidget {
-  const _StationAvatar({required this.artUri, required this.colors});
+  const _StationAvatar({
+    required this.artUri,
+    required this.colors,
+    required this.bottomPadding,
+  });
 
   final String artUri;
   final ColorScheme colors;
+  final double bottomPadding;
 
   static const double _size = 76;
 
@@ -444,7 +337,7 @@ class _StationAvatar extends StatelessWidget {
       frameBuilder: (context, child, frame, loadedSync) {
         if (frame == null && !loadedSync) return const SizedBox.shrink();
         return Padding(
-          padding: const EdgeInsets.only(bottom: 18),
+          padding: EdgeInsets.only(bottom: bottomPadding),
           child: Container(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -484,28 +377,6 @@ class _GlassPill extends StatelessWidget {
           color: Colors.black.withValues(alpha: 0.28),
           child: child,
         ),
-      ),
-    );
-  }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.colors});
-
-  final ColorScheme colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [colors.primary, colors.secondary],
-        ),
-      ),
-      child: Center(
-        child: Icon(Icons.radio_rounded, size: 80, color: colors.onPrimary),
       ),
     );
   }
@@ -562,7 +433,6 @@ class _LiveBadge extends StatelessWidget {
 
 class _Controls extends StatelessWidget {
   const _Controls({
-    required this.wide,
     required this.hasNext,
     required this.hasPrevious,
     required this.onNext,
@@ -574,25 +444,12 @@ class _Controls extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback? onPrevious;
 
-  /// En el diseno ancho los botones van juntos y alineados a la izquierda.
-  final bool wide;
-
-  _Controls copyWith({required bool wide}) => _Controls(
-    wide: wide,
-    hasNext: hasNext,
-    hasPrevious: hasPrevious,
-    onNext: onNext,
-    onPrevious: onPrevious,
-  );
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
     return Row(
-      mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      spacing: wide ? 24 : 0,
       children: [
         IconButton(
           iconSize: 40,

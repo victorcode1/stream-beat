@@ -1,6 +1,9 @@
 import 'package:flow_music/core/utils/tv_mode.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+/// El panel y sus botones cuentan como una sola región al hacer clic.
+const desktopQueueTapGroup = 'streambeat.desktopQueueRail';
+
 /// Visibilidad del riel derecho ("A continuación" / "Letra") del reproductor
 /// de escritorio.
 ///
@@ -19,4 +22,6 @@ class DesktopQueueRailController extends Notifier<bool> {
   bool build() => !isTvDevice;
 
   void toggle() => state = !state;
+
+  void close() => state = false;
 }

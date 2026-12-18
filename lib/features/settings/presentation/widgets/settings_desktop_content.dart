@@ -75,9 +75,9 @@ class SettingsDesktopContent extends ConsumerWidget {
     final content = SafeArea(
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 920),
+          constraints: const BoxConstraints(maxWidth: 880),
           child: Padding(
-            padding: const EdgeInsets.all(32),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -105,9 +105,7 @@ class SettingsDesktopContent extends ConsumerWidget {
                       SettingsWebCard(
                         icon: Icons.language_rounded,
                         title: LocaleKeys.language.tr(),
-                        subtitle:
-                            '${LocaleKeys.current_language.tr()}: ${pageController.languageName(context.locale.languageCode)}',
-                        trailing: DropdownButton<String>(
+                        trailing: _SettingsDropdown<String>(
                           value: context.locale.languageCode,
                           onChanged: (String? newValue) {
                             if (newValue != null) {
@@ -130,77 +128,77 @@ class SettingsDesktopContent extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.storage_rounded,
                         title: LocaleKeys.storage_manager.tr(),
                         subtitle: LocaleKeys.storage_manager_subtitle.tr(),
-                        trailing: OutlinedButton.icon(
+                        trailing: FilledButton.tonalIcon(
                           onPressed: () =>
                               pageController.showStorageManager(context, ref),
-                          icon: const Icon(Icons.cleaning_services_rounded),
+                          icon: const Icon(Icons.folder_open_rounded),
                           label: Text(LocaleKeys.open.tr()),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.queue_music_rounded,
                         title: LocaleKeys.autoplay_queue.tr(),
                         subtitle: LocaleKeys.autoplay_queue_subtitle.tr(),
-                        trailing: Switch.adaptive(
+                        trailing: Switch(
                           value: autoplayEnabled,
                           onChanged: autoplayController.setEnabled,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.network_cell_outlined,
                         title: LocaleKeys.mobile_audio_quality.tr(),
                         subtitle: LocaleKeys.mobile_audio_quality_subtitle.tr(),
-                        trailing: Switch.adaptive(
+                        trailing: Switch(
                           value: ref.watch(mobileAudioQualityEnabledProvider),
                           onChanged: ref
                               .read(mobileAudioQualityEnabledProvider.notifier)
                               .setEnabled,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.brightness_high_outlined,
                         title: LocaleKeys.keep_screen_on.tr(),
                         subtitle: LocaleKeys.keep_screen_on_subtitle.tr(),
-                        trailing: Switch.adaptive(
+                        trailing: Switch(
                           value: ref.watch(keepScreenOnProvider),
                           onChanged: ref
                               .read(keepScreenOnProvider.notifier)
                               .setEnabled,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.satellite_alt_rounded,
                         title: LocaleKeys.iss_title.tr(),
                         subtitle: LocaleKeys.iss_source.tr(),
-                        trailing: Switch.adaptive(
+                        trailing: Switch(
                           value: ref.watch(issVisibleProvider),
                           onChanged: ref
                               .read(issVisibleProvider.notifier)
                               .setVisible,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.blur_on_rounded,
                         title: LocaleKeys.particle_background.tr(),
                         subtitle: LocaleKeys.particle_background_subtitle.tr(),
-                        trailing: Switch.adaptive(
+                        trailing: Switch(
                           value: particleSphere,
                           onChanged: ref
                               .read(particleSphereEnabledProvider.notifier)
                               .setEnabled,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.add_link_rounded,
                         title: LocaleKeys.add_stations.tr(),
@@ -211,25 +209,23 @@ class SettingsDesktopContent extends ConsumerWidget {
                           label: Text(LocaleKeys.add_stations.tr()),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.lyrics_rounded,
                         title: LocaleKeys.karaoke.tr(),
                         subtitle: LocaleKeys.karaoke_subtitle.tr(),
-                        trailing: Switch.adaptive(
+                        trailing: Switch(
                           value: karaoke,
                           onChanged: ref
                               .read(karaokeEnabledProvider.notifier)
                               .setEnabled,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.play_circle_outline_rounded,
                         title: LocaleKeys.default_playback_mode.tr(),
-                        subtitle:
-                            '${LocaleKeys.current_default_playback_mode.tr()}: ${pageController.playbackModeLabel(defaultPlaybackMode)}',
-                        trailing: DropdownButton<PlaybackMode>(
+                        trailing: _SettingsDropdown<PlaybackMode>(
                           value: defaultPlaybackMode,
                           onChanged: (PlaybackMode? newValue) {
                             if (newValue != null) {
@@ -248,35 +244,33 @@ class SettingsDesktopContent extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.blur_on_rounded,
                         title: LocaleKeys.smooth_transitions.tr(),
                         subtitle: LocaleKeys.smooth_transitions_subtitle.tr(),
-                        trailing: Switch.adaptive(
+                        trailing: Switch(
                           value: smoothTransitions,
                           onChanged: audioToolsController.setSmoothTransitions,
                         ),
                       ),
                       if (supportsAutoClose) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 9),
                         SettingsWebCard(
                           icon: Icons.timer_outlined,
                           title: pageController.autoCloseTitle,
                           subtitle: LocaleKeys.auto_close_subtitle.tr(),
-                          trailing: Switch.adaptive(
+                          trailing: Switch(
                             value: autoCloseEnabled,
                             onChanged: autoCloseController.setEnabled,
                           ),
                         ),
                       ],
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.high_quality_rounded,
                         title: LocaleKeys.audio_download_quality.tr(),
-                        subtitle:
-                            '${LocaleKeys.current_audio_download_quality.tr()}: ${pageController.audioQualityLabel(audioQuality)}',
-                        trailing: DropdownButton<AudioDownloadQuality>(
+                        trailing: _SettingsDropdown<AudioDownloadQuality>(
                           value: audioQuality,
                           onChanged: (AudioDownloadQuality? newValue) {
                             if (newValue != null) {
@@ -299,7 +293,7 @@ class SettingsDesktopContent extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       SettingsWebCard(
                         icon: Icons.style_rounded,
                         title: LocaleKeys.visual_style.tr(),
@@ -314,16 +308,14 @@ class SettingsDesktopContent extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       // Mola y Carteles traen su propio color y son siempre
                       // oscuros: apariencia y acento solo aplican al resto.
                       if (!visualStyle.alwaysDark) ...[
                         SettingsWebCard(
                           icon: pageController.themeModeIcon(themeMode),
                           title: LocaleKeys.theme_mode.tr(),
-                          subtitle:
-                              '${LocaleKeys.current_theme_mode.tr()}: ${pageController.themeModeLabel(themeMode)}',
-                          trailing: DropdownButton<ThemeMode>(
+                          trailing: _SettingsDropdown<ThemeMode>(
                             value: themeMode,
                             onChanged: (ThemeMode? newValue) {
                               if (newValue != null) {
@@ -346,7 +338,7 @@ class SettingsDesktopContent extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 9),
                       ],
                       if (visualStyle.usesAccent) ...[
                         SettingsWebCard(
@@ -364,10 +356,10 @@ class SettingsDesktopContent extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 9),
                       ],
                       const DonationCard(),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       const DeveloperContactCard(),
                     ],
                   ),
@@ -384,5 +376,40 @@ class SettingsDesktopContent extends ConsumerWidget {
     }
 
     return Scaffold(backgroundColor: Colors.transparent, body: content);
+  }
+}
+
+class _SettingsDropdown<T> extends StatelessWidget {
+  const _SettingsDropdown({
+    required this.value,
+    required this.items,
+    required this.onChanged,
+  });
+
+  final T value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Material(
+      color: colors.primary.withValues(alpha: 0.10),
+      shape: const StadiumBorder(),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          items: items,
+          onChanged: onChanged,
+          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+          iconEnabledColor: colors.primary,
+          style: theme.textTheme.labelLarge,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
   }
 }

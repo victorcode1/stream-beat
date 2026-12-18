@@ -32,7 +32,7 @@ abstract final class FlowDesktopTheme {
   static const double topBarHeight = 60;
 
   /// Ancho de la barra lateral de navegacion.
-  static const double sidebarWidth = 232;
+  static const double sidebarWidth = 280;
 
   /// Ancho del riel derecho ("A continuación" / "Letra") del reproductor.
   static const double sideRailWidth = 316;

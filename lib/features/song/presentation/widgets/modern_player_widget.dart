@@ -58,6 +58,9 @@ class ModernPlayerWidget extends StatefulWidget {
   /// Riel derecho (cola/letra) que se muestra solo en la variante de escritorio.
   final Widget? sideRail;
 
+  /// El shell de escritorio ya pinta el fondo bajo la barra y el contenido.
+  final bool useSharedBackground;
+
   /// Reproduciendo el video en vez del audio, para el selector de escritorio.
   final bool isVideo;
 
@@ -110,6 +113,7 @@ class ModernPlayerWidget extends StatefulWidget {
     this.isFavorite = false,
     this.onToggleFavorite,
     this.sideRail,
+    this.useSharedBackground = false,
     this.isVideo = false,
     this.onToggleVideo,
     this.onToggleQueue,
@@ -239,6 +243,7 @@ class _ModernPlayerWidgetState extends State<ModernPlayerWidget> {
           return ModernPlayerWideLayout(
             theme: theme,
             isDark: isDark,
+            showBackground: !widget.useSharedBackground,
             backgroundGradient: extras?.secondaryGradient.scale(0.72),
             backgroundColor: extras == null
                 ? theme.colorScheme.surface.withValues(alpha: 0.72)

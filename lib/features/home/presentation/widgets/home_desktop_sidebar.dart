@@ -7,6 +7,7 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_page_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_view_controller.dart';
 import 'package:flow_music/features/home/presentation/providers/text_search.dart';
+import 'package:flow_music/features/home/presentation/widgets/home_desktop_top_bar.dart';
 import 'package:flow_music/features/library/presentation/pages/library_playlist_detail_page.dart';
 import 'package:flow_music/features/playlists/data/playlist.dart';
 import 'package:flow_music/features/playlists/presentation/controllers/playlists_controller.dart';
@@ -25,12 +26,19 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// visible, para que la flecha izquierda del control remoto llegue a la
 /// navegacion sin abrir un drawer.
 class HomeDesktopSidebar extends ConsumerWidget {
-  const HomeDesktopSidebar({super.key, this.compact = false});
+  const HomeDesktopSidebar({
+    super.key,
+    this.compact = false,
+    this.onToggleMenu,
+  });
 
   /// Ancho del riel compacto del televisor.
   static const double compactWidth = 116;
 
   final bool compact;
+
+  /// Cierra el drawer desde la marca que repite la de la barra superior.
+  final VoidCallback? onToggleMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -143,52 +151,66 @@ class HomeDesktopSidebar extends ConsumerWidget {
         border: Border(right: BorderSide(color: colors.outlineVariant)),
       ),
       child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 20, 14, 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _HomeDesktopNavItem(
-                icon: Icons.home_rounded,
-                label: LocaleKeys.home.tr(),
-                selected: currentPath == '/home',
-                onTap: () => navigateTo('/home'),
-              ),
-              _HomeDesktopNavItem(
-                icon: Icons.library_music_rounded,
-                label: LocaleKeys.library.tr(),
-                selected: currentPath == '/library',
-                onTap: () => navigateTo('/library'),
-              ),
-              _HomeDesktopNavItem(
-                icon: Icons.favorite_rounded,
-                label: LocaleKeys.favorites.tr(),
-                selected: currentPath == '/favorites',
-                onTap: () => navigateTo('/favorites'),
-              ),
-              _HomeDesktopNavItem(
-                icon: Icons.travel_explore_rounded,
-                label: LocaleKeys.radio_map_explorer_short.tr(),
-                selected: currentPath == '/radio-map',
-                onTap: () => navigateTo('/radio-map'),
-              ),
-              const _SidebarDivider(),
-              Expanded(
-                child: _SidebarPlaylists(
-                  playlists: playlists,
-                  onOpenLibrary: () => navigateTo('/library'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // El drawer tapa la barra superior: repite su marca en el mismo
+            // sitio para que el boton del menu no cambie de lugar al abrirlo.
+            Container(
+              height: FlowDesktopTheme.topBarHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              alignment: Alignment.centerLeft,
+              child: HomeDesktopBrand(onToggleMenu: onToggleMenu),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 20, 14, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _HomeDesktopNavItem(
+                      icon: Icons.home_rounded,
+                      label: LocaleKeys.home.tr(),
+                      selected: currentPath == '/home',
+                      onTap: () => navigateTo('/home'),
+                    ),
+                    _HomeDesktopNavItem(
+                      icon: Icons.library_music_rounded,
+                      label: LocaleKeys.library.tr(),
+                      selected: currentPath == '/library',
+                      onTap: () => navigateTo('/library'),
+                    ),
+                    _HomeDesktopNavItem(
+                      icon: Icons.favorite_rounded,
+                      label: LocaleKeys.favorites.tr(),
+                      selected: currentPath == '/favorites',
+                      onTap: () => navigateTo('/favorites'),
+                    ),
+                    _HomeDesktopNavItem(
+                      icon: Icons.travel_explore_rounded,
+                      label: LocaleKeys.radio_map_explorer_short.tr(),
+                      selected: currentPath == '/radio-map',
+                      onTap: () => navigateTo('/radio-map'),
+                    ),
+                    const _SidebarDivider(),
+                    Expanded(
+                      child: _SidebarPlaylists(
+                        playlists: playlists,
+                        onOpenLibrary: () => navigateTo('/library'),
+                      ),
+                    ),
+                    const _SidebarDivider(),
+                    _HomeDesktopNavItem(
+                      icon: Icons.settings_rounded,
+                      label: LocaleKeys.settings.tr(),
+                      selected: currentPath == '/settings',
+                      onTap: () => navigateTo('/settings'),
+                    ),
+                  ],
                 ),
               ),
-              const _SidebarDivider(),
-              _HomeDesktopNavItem(
-                icon: Icons.settings_rounded,
-                label: LocaleKeys.settings.tr(),
-                selected: currentPath == '/settings',
-                onTap: () => navigateTo('/settings'),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

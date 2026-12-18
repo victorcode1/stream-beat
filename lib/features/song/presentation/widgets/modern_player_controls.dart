@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/core/utils/tv_mode.dart';
+import 'package:flow_music/features/home/presentation/providers/desktop_queue_rail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -853,12 +854,15 @@ class _SecondaryControls extends StatelessWidget {
                 onPressed: onToggleFavorite,
               ),
             if (onToggleQueue != null)
-              IconButton(
-                tooltip: LocaleKeys.queue.tr(),
-                iconSize: 20,
-                color: muted,
-                icon: const Icon(Icons.queue_music_rounded),
-                onPressed: onToggleQueue,
+              TapRegion(
+                groupId: desktopQueueTapGroup,
+                child: IconButton(
+                  tooltip: LocaleKeys.queue.tr(),
+                  iconSize: 20,
+                  color: muted,
+                  icon: const Icon(Icons.queue_music_rounded),
+                  onPressed: onToggleQueue,
+                ),
               ),
           ],
         ),

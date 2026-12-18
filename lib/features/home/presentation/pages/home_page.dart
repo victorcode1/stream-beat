@@ -104,8 +104,8 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     if (useFlowDesktopShell(context)) {
       // Estructura del mockup StreamBeat: barra superior a todo lo ancho, y
-      // debajo la fila [sidebar | contenido]. El contenido pinta una
-      // superficie translúcida para integrar el planeta de fondo.
+      // debajo la fila [sidebar | contenido]. Una sola superficie translúcida
+      // cubre ambas zonas y deja ver el fondo ambiental.
       //
       // `FlowDesktopTheme` re-tinta las superficies al negro azulado del
       // rediseno. Se aplica aqui, envolviendo solo esta rama, para que el shell
@@ -116,8 +116,24 @@ class _HomePageState extends ConsumerState<HomePage> {
         child: Builder(
           builder: (context) {
             final colors = Theme.of(context).colorScheme;
+            // La navegacion vive en un drawer a toda la altura de la ventana:
+            // tapa la barra superior (y repite la marca en su sitio) para que
+            // el contenido use todo el ancho cuando esta cerrado.
             return Scaffold(
-              backgroundColor: Colors.transparent,
+              key: _desktopScaffoldKey,
+              backgroundColor: colors.surface.withValues(alpha: 0.32),
+              drawerScrimColor: Colors.black.withValues(alpha: 0.4),
+              drawer: isTvDevice
+                  ? null
+                  : Drawer(
+                      width: FlowDesktopTheme.sidebarWidth,
+                      backgroundColor: Colors.transparent,
+                      elevation: 0,
+                      shape: const RoundedRectangleBorder(),
+                      child: HomeDesktopSidebar(
+                        onToggleMenu: _toggleDesktopMenu,
+                      ),
+                    ),
               body: Column(
                 children: [
                   HomeDesktopTopBar(
@@ -126,40 +142,20 @@ class _HomePageState extends ConsumerState<HomePage> {
                     // En el televisor la navegacion es un riel fijo.
                     onToggleMenu: isTvDevice ? null : _toggleDesktopMenu,
                   ),
-                  // La navegacion vive en un drawer que se despliega bajo la
-                  // barra superior, asi el contenido usa todo el ancho.
                   Expanded(
-                    child: Scaffold(
-                      key: _desktopScaffoldKey,
-                      backgroundColor: Colors.transparent,
-                      drawerScrimColor: Colors.black.withValues(alpha: 0.4),
-                      drawer: isTvDevice
-                          ? null
-                          : const Drawer(
-                              width: FlowDesktopTheme.sidebarWidth,
-                              backgroundColor: Colors.transparent,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(),
-                              child: HomeDesktopSidebar(),
-                            ),
-                      body: Row(
-                        children: [
-                          if (isTvDevice)
-                            const HomeDesktopSidebar(compact: true),
-                          Expanded(
-                            child: ColoredBox(
-                              color: colors.surface.withValues(alpha: 0.32),
-                              child: FocusTraversalGroup(
-                                child: HomePageContent(
-                                  viewState: viewState,
-                                  viewController: viewCtr,
-                                  child: widget.child,
-                                ),
-                              ),
+                    child: Row(
+                      children: [
+                        if (isTvDevice) const HomeDesktopSidebar(compact: true),
+                        Expanded(
+                          child: FocusTraversalGroup(
+                            child: HomePageContent(
+                              viewState: viewState,
+                              viewController: viewCtr,
+                              child: widget.child,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                   const SlowPlaybackNotice(),
