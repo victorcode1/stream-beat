@@ -22,6 +22,11 @@ abstract class LocaleKeys {
   static const recognize_song_search_youtube = 'recognize_song_search_youtube';
   static const recognize_song_try_again = 'recognize_song_try_again';
   static const recognized_songs = 'recognized_songs';
+  static const recognized_youtube_saving = 'recognized_youtube_saving';
+  static const recognized_youtube_saved = 'recognized_youtube_saved';
+  static const recognized_youtube_connect = 'recognized_youtube_connect';
+  static const recognized_youtube_no_match = 'recognized_youtube_no_match';
+  static const recognized_youtube_pending = 'recognized_youtube_pending';
   static const no_recognized_songs = 'no_recognized_songs';
   static const recognized_with_microphone = 'recognized_with_microphone';
   static const recognized_on_station = 'recognized_on_station';

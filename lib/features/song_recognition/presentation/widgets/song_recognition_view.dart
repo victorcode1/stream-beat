@@ -9,6 +9,9 @@ import 'package:flow_music/features/song_recognition/data/recognized_songs_repos
 import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
 import 'package:flow_music/features/song_recognition/presentation/controllers/recognized_songs_controller.dart';
 import 'package:flow_music/features/song_recognition/presentation/controllers/song_recognition_controller.dart';
+import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_account_controller.dart';
+import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_sync_controller.dart';
+import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
 import 'package:flow_music/shared/voice_search/voice_particle_orb.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -125,6 +128,7 @@ class _SongRecognitionViewState extends ConsumerState<SongRecognitionView> {
   }
 
   RecognizedSong? _saved;
+  Future<String>? _youtubeStatus;
 
   /// Cada cancion encontrada queda en "Canciones encontradas".
   void _saveFound() {
@@ -135,17 +139,47 @@ class _SongRecognitionViewState extends ConsumerState<SongRecognitionView> {
       return;
     }
     _saved = song;
-    unawaited(
-      ref
-          .read(recognizedSongsControllerProvider.notifier)
-          .record(
-            RecognizedSongEntry(
-              song: song,
-              recognizedAt: DateTime.now(),
-              stationName: widget.stationName,
-            ),
+    final localSave = ref
+        .read(recognizedSongsControllerProvider.notifier)
+        .record(
+          RecognizedSongEntry(
+            song: song,
+            recognizedAt: DateTime.now(),
+            stationName: widget.stationName,
           ),
-    );
+        );
+    if (youtubeAccountAvailable &&
+        !song.fromStation &&
+        song.artist.trim().isNotEmpty) {
+      _youtubeStatus = _syncFound(song, localSave);
+    } else {
+      _youtubeStatus = null;
+      unawaited(localSave);
+    }
+  }
+
+  Future<String> _syncFound(RecognizedSong song, Future<void> localSave) async {
+    try {
+      if (ref.read(youtubeMusicAccountRepositoryProvider) == null) {
+        await localSave;
+        return LocaleKeys.recognized_youtube_connect;
+      }
+      final saved = await ref
+          .read(youtubeMusicSyncControllerProvider.notifier)
+          .saveRecognizedSong(song, localSave: localSave);
+      return saved
+          ? LocaleKeys.recognized_youtube_saved
+          : LocaleKeys.recognized_youtube_no_match;
+    } catch (_) {
+      return LocaleKeys.recognized_youtube_pending;
+    }
+  }
+
+  void _retryYouTube(RecognizedSong song) {
+    final status = _syncFound(song, Future<void>.value());
+    setState(() {
+      _youtubeStatus = status;
+    });
   }
 
   void _syncBeat() {
@@ -269,6 +303,9 @@ class _SongRecognitionViewState extends ConsumerState<SongRecognitionView> {
                                   canSearch: widget.canSearch,
                                   onSearch: _close,
                                   onRetry: _controller.start,
+                                  youtubeStatus: _youtubeStatus,
+                                  onRetryYouTube: () =>
+                                      _retryYouTube(_controller.song!),
                                 ),
                                 SongRecognitionPhase.failed => _Failed(
                                   failure: _controller.failure!,
@@ -336,12 +373,16 @@ class _Found extends StatelessWidget {
     required this.canSearch,
     required this.onSearch,
     required this.onRetry,
+    required this.youtubeStatus,
+    required this.onRetryYouTube,
   });
 
   final RecognizedSong song;
   final bool canSearch;
   final ValueChanged<String> onSearch;
   final VoidCallback onRetry;
+  final Future<String>? youtubeStatus;
+  final VoidCallback onRetryYouTube;
 
   @override
   Widget build(BuildContext context) {
@@ -392,6 +433,24 @@ class _Found extends StatelessWidget {
               ),
             ],
           ),
+          if (youtubeStatus != null)
+            FutureBuilder<String>(
+              key: ValueKey(youtubeStatus),
+              future: youtubeStatus,
+              builder: (context, snapshot) {
+                final label =
+                    snapshot.data ?? LocaleKeys.recognized_youtube_saving;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: label == LocaleKeys.recognized_youtube_pending
+                      ? TextButton(
+                          onPressed: onRetryYouTube,
+                          child: Text(label.tr()),
+                        )
+                      : Text(label.tr(), textAlign: TextAlign.center),
+                );
+              },
+            ),
           const SizedBox(height: 24),
           if (canSearch) ...[
             FilledButton.icon(

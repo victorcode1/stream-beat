@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flow_music/features/favorites/presentation/controllers/favorites_controller.dart';
 import 'package:flow_music/features/playlists/presentation/controllers/playlists_controller.dart';
+import 'package:flow_music/features/search/data/repositories/youtube_suggestions_repository.dart';
+import 'package:flow_music/features/song_recognition/data/song_recognition_service.dart';
+import 'package:flow_music/features/youtube_account/data/recognized_youtube_playlist.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_sync.dart';
 import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_account_controller.dart';
@@ -37,6 +40,39 @@ class YouTubeMusicSyncController extends Notifier<bool> {
 
   @override
   bool build() => false;
+
+  /// Guarda en la cuenta actual una coincidencia de Shazam verificada.
+  /// Si no se encuentra la canción en YouTube, conserva el historial local.
+  Future<bool> saveRecognizedSong(
+    RecognizedSong song, {
+    required Future<void> localSave,
+  }) async {
+    final repository = ref.read(youtubeMusicAccountRepositoryProvider);
+    await localSave;
+    if (repository == null || song.fromStation || song.artist.trim().isEmpty) {
+      return false;
+    }
+    return _enqueue(() async {
+      _checkCurrentAccount(repository);
+      final candidates = await searchSongsAndVideos(
+        song.searchQuery,
+        includeMusic: true,
+      );
+      final saved = await RecognizedYouTubePlaylist(repository).save(
+        song: song,
+        candidates: candidates,
+        checkAccount: () => _checkCurrentAccount(repository),
+      );
+      if (saved == null) return false;
+      final playlists = ref.read(youtubeLibraryProvider);
+      await ref.read(youtubeLibraryProvider.notifier).replaceAll([
+        saved,
+        for (final playlist in playlists)
+          if (playlist.playlist.id != saved.playlist.id) playlist,
+      ]);
+      return true;
+    });
+  }
 
   /// Devuelve null si ya habia una en curso o no hay cuenta conectada.
   Future<YouTubeMusicSyncSummary?> sync() async {
