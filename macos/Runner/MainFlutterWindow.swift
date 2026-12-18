@@ -19,8 +19,9 @@ class MainFlutterWindow: NSWindow {
       messenger: flutterViewController.engine.binaryMessenger
     )
 
-    self.title = "StreamBeat"
-
     super.awakeFromNib()
+    if let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String {
+      self.title = appName
+    }
   }
 }
