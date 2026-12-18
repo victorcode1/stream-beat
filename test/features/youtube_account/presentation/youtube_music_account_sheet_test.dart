@@ -67,6 +67,34 @@ Future<void> _openSheet(
 }
 
 void main() {
+  testWidgets('en escritorio abre un diálogo centrado que se puede cerrar', (
+    tester,
+  ) async {
+    await _openSheet(
+      tester,
+      () async => const YouTubeMusicAccountInfo(
+        name: 'Victor',
+        handle: '@victor',
+        photoUrl: '',
+      ),
+    );
+
+    final dialog = find.byType(Dialog);
+    final surface = find
+        .descendant(of: dialog, matching: find.byType(Material))
+        .first;
+    expect(dialog, findsOneWidget);
+    expect(tester.getCenter(surface), const Offset(400, 300));
+    expect(tester.getSize(surface).width, lessThanOrEqualTo(440));
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('@victor'), findsOneWidget);
+    expect(find.text(LocaleKeys.yt_sync_action), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
   testWidgets('muestra perfil, Premium, correo y contadores', (tester) async {
     await _openSheet(
       tester,

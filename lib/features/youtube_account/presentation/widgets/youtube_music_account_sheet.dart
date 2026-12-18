@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/theme/visual_style.dart';
+import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_library_parser.dart';
@@ -17,14 +18,33 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Hoja de la cuenta conectada: perfil, contadores, sincronizar, abrir el
-/// canal y desconectar.
-///
-/// Jerarquia de superficies: la hoja es `surfaceContainer` y cada grupo una
-/// tarjeta `surfaceContainerHigh` con el radio del estilo. Las filas van
-/// transparentes dentro de su tarjeta (el `listTileTheme` global les pone un
-/// fondo propio que aqui rompia el conjunto).
+/// Presenta el perfil y las acciones de la cuenta conectada.
 Future<void> showYouTubeMusicAccountSheet(BuildContext context) {
+  if (useFlowDesktopShell(context)) {
+    return showDialog<void>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) {
+        final colors = Theme.of(dialogContext).colorScheme;
+        return Dialog(
+          constraints: const BoxConstraints(maxWidth: 440),
+          backgroundColor: Color.alphaBlend(
+            colors.primary.withValues(alpha: 0.04),
+            colors.surface,
+          ),
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: BorderSide(
+              color: colors.outlineVariant.withValues(alpha: 0.55),
+            ),
+          ),
+          child: _AccountSheet(host: context, centered: true),
+        );
+      },
+    );
+  }
+
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -38,11 +58,12 @@ const _groupGap = 12.0;
 const _actionIconSize = 36.0;
 
 class _AccountSheet extends ConsumerWidget {
-  const _AccountSheet({required this.host});
+  const _AccountSheet({required this.host, this.centered = false});
 
   /// Pantalla que abrio la hoja: sigue montada cuando la hoja se cierra, asi
   /// que los avisos y el inicio de sesion se muestran desde ella.
   final BuildContext host;
+  final bool centered;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -56,9 +77,9 @@ class _AccountSheet extends ConsumerWidget {
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           _sidePadding,
-          0,
+          centered ? _sidePadding : 0,
           _sidePadding,
           _sidePadding,
         ),
@@ -66,15 +87,22 @@ class _AccountSheet extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _ProfileHeader(account: account),
-            const SizedBox(height: 24),
+            _ProfileHeader(
+              account: account,
+              onClose: centered ? Navigator.of(context).pop : null,
+            ),
+            SizedBox(height: centered ? 18 : 24),
             if (expired) ...[
               _ExpiredCard(host: host),
             ] else ...[
-              _SheetGroup(child: _Stats(host: host)),
+              _SheetGroup(
+                subdued: centered,
+                child: _Stats(host: host, compact: centered),
+              ),
             ],
             const SizedBox(height: _groupGap),
             _SheetGroup(
+              subdued: centered,
               child: Column(
                 children: [
                   _ActionRow(
@@ -107,6 +135,7 @@ class _AccountSheet extends ConsumerWidget {
             ),
             const SizedBox(height: _groupGap),
             _SheetGroup(
+              subdued: centered,
               child: _ActionRow(
                 icon: Icons.logout_rounded,
                 color: colors.error,
@@ -165,9 +194,10 @@ class _AccountSheet extends ConsumerWidget {
 
 /// Foto con un aro fino del acento, nombre, usuario, correo y Premium.
 class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({required this.account});
+  const _ProfileHeader({required this.account, this.onClose});
 
   final YouTubeMusicAccountInfo? account;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -177,25 +207,35 @@ class _ProfileHeader extends StatelessWidget {
     final secondary = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurfaceVariant,
     );
-
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: colors.primary, width: 2),
-          ),
-          child: YouTubeMusicAvatar(
-            size: 72,
-            connected: true,
-            account: account,
-          ),
+    final horizontal = onClose != null;
+    final avatar = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: horizontal
+              ? colors.primary.withValues(alpha: 0.72)
+              : colors.primary,
+          width: horizontal ? 1 : 2,
         ),
-        const SizedBox(height: 14),
+      ),
+      child: YouTubeMusicAvatar(
+        size: horizontal ? 54 : 72,
+        connected: true,
+        account: account,
+      ),
+    );
+    final textAlign = horizontal ? TextAlign.start : TextAlign.center;
+
+    final profile = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: horizontal
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
         Text(
           account?.name ?? LocaleKeys.yt_account_title.tr(),
-          textAlign: TextAlign.center,
+          textAlign: textAlign,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleLarge?.copyWith(
@@ -205,12 +245,13 @@ class _ProfileHeader extends StatelessWidget {
         ),
         if (account != null && account.handle.isNotEmpty) ...[
           const SizedBox(height: 2),
-          Text(account.handle, style: secondary),
+          Text(account.handle, textAlign: textAlign, style: secondary),
         ],
         if (account != null && account.email.isNotEmpty) ...[
           const SizedBox(height: 2),
           Text(
             account.email,
+            textAlign: textAlign,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -220,6 +261,22 @@ class _ProfileHeader extends StatelessWidget {
           const SizedBox(height: 12),
           const _PremiumBadge(),
         ],
+      ],
+    );
+    if (!horizontal) {
+      return Column(children: [avatar, const SizedBox(height: 14), profile]);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        avatar,
+        const SizedBox(width: 12),
+        Expanded(child: profile),
+        IconButton(
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          icon: const Icon(Icons.close_rounded),
+          onPressed: onClose,
+        ),
       ],
     );
   }
@@ -265,9 +322,10 @@ class _PremiumBadge extends StatelessWidget {
 /// Tarjeta de un grupo de la hoja: un tono por encima del fondo, con el radio
 /// del estilo activo.
 class _SheetGroup extends StatelessWidget {
-  const _SheetGroup({required this.child});
+  const _SheetGroup({required this.child, this.subdued = false});
 
   final Widget child;
+  final bool subdued;
 
   @override
   Widget build(BuildContext context) {
@@ -276,11 +334,13 @@ class _SheetGroup extends StatelessWidget {
     // En el tema claro los dos tonos de superficie casi se confunden: un
     // contorno finisimo marca el borde de la tarjeta sin agregar otro color.
     return Material(
-      color: colors.surfaceContainerHigh,
+      color: subdued
+          ? colors.primary.withValues(alpha: 0.065)
+          : colors.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(radius),
         side: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: 0.5),
+          color: colors.outlineVariant.withValues(alpha: subdued ? 0.26 : 0.5),
           width: 0.5,
         ),
       ),
@@ -444,10 +504,11 @@ class _ExpiredCard extends StatelessWidget {
 /// copia guardada en la ultima sincronizacion; los artistas se piden a
 /// YouTube al abrir la hoja.
 class _Stats extends ConsumerWidget {
-  const _Stats({required this.host});
+  const _Stats({required this.host, this.compact = false});
 
   /// Pantalla bajo la hoja: desde ella se navega al cerrar la hoja.
   final BuildContext host;
+  final bool compact;
 
   /// Cierra la hoja y abre [page] desde la pantalla de abajo.
   void _open(BuildContext context, Widget page) {
@@ -462,7 +523,7 @@ class _Stats extends ConsumerWidget {
     final artists = ref.watch(youtubeSubscribedArtistsCountProvider);
     final divider = Theme.of(
       context,
-    ).colorScheme.outlineVariant.withValues(alpha: 0.6);
+    ).colorScheme.outlineVariant.withValues(alpha: compact ? 0.25 : 0.6);
 
     final liked = library
         .where((saved) => saved.playlist.id == youtubeLikedPlaylistId)
@@ -472,7 +533,7 @@ class _Stats extends ConsumerWidget {
         .length;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: EdgeInsets.symmetric(vertical: compact ? 9 : 16),
       child: IntrinsicHeight(
         child: Row(
           children: [
