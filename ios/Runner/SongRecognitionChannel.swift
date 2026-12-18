@@ -1,6 +1,12 @@
 import AVFAudio
-import Flutter
 import ShazamKit
+
+#if os(iOS)
+import Flutter
+#else
+import AVFoundation
+import FlutterMacOS
+#endif
 
 /// Reconoce canciones con ShazamKit y lee el titulo que mandan las emisoras.
 ///
@@ -10,6 +16,8 @@ import ShazamKit
 ///   reconoce. No usa el microfono, asi funciona con audifonos.
 /// - `recognizeMicrophone(seconds)`: escucha lo que suena alrededor.
 /// - `cancel`: detiene el reconocimiento en curso.
+///
+/// El mismo archivo se compila en iOS y en macOS (desde `macos/Runner`).
 final class SongRecognitionChannel {
   private let channel: FlutterMethodChannel
   private var task: RecognitionTask?
@@ -195,19 +203,26 @@ final class MicrophoneMatchTask: RecognitionTask, SHSessionDelegate {
 
   override func begin() {
     session.delegate = self
-    AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+    let answer: (Bool) -> Void = { [weak self] granted in
       DispatchQueue.main.async {
         guard let self else { return }
         granted ? self.listen() : self.fail("permission_denied")
       }
     }
+    #if os(iOS)
+    AVAudioSession.sharedInstance().requestRecordPermission(answer)
+    #else
+    AVCaptureDevice.requestAccess(for: .audio, completionHandler: answer)
+    #endif
   }
 
   private func listen() {
     do {
+      #if os(iOS)
       let audio = AVAudioSession.sharedInstance()
       try audio.setCategory(.record, mode: .measurement)
       try audio.setActive(true)
+      #endif
       let input = engine.inputNode
       let format = input.outputFormat(forBus: 0)
       let converter = try PCMConverter(from: format)
@@ -255,9 +270,11 @@ final class MicrophoneMatchTask: RecognitionTask, SHSessionDelegate {
     timer = nil
     if engine.isRunning { engine.stop() }
     engine.inputNode.removeTap(onBus: 0)
+    #if os(iOS)
     try? AVAudioSession.sharedInstance().setActive(
       false, options: .notifyOthersOnDeactivation
     )
+    #endif
   }
 }
 
@@ -268,10 +285,17 @@ final class SignatureMatcher: NSObject, SHSessionDelegate {
   private let session = SHSession()
   private var completion: ((Any?) -> Void)?
 
+  /// Si ShazamKit rechaza la firma no llama al delegado; sin este limite la
+  /// app se quedaria esperando para siempre.
+  static let timeout: TimeInterval = 20
+
   func match(_ signature: SHSignature, completion: @escaping (Any?) -> Void) {
     self.completion = completion
     session.delegate = self
     session.match(signature)
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) { [weak self] in
+      self?.deliver(FlutterError(code: "no_match", message: "timeout", details: nil))
+    }
   }
 
   func session(_ session: SHSession, didFind match: SHMatch) {
@@ -318,18 +342,26 @@ final class SignatureMatcher: NSObject, SHSessionDelegate {
 
 /// Genera la firma de Shazam a partir de un archivo de audio.
 enum SignatureBuilder {
+  /// ShazamKit rechaza las firmas de mas de 12 s sin avisar al delegado; se
+  /// deja margen.
+  static let maxMatchSeconds = 10.0
+
   static func signature(fromFile url: URL, maxSeconds: Double) throws -> SHSignature {
     let file = try AVAudioFile(forReading: url)
     let converter = try PCMConverter(from: file.processingFormat)
     let generator = SHSignatureGenerator()
     let chunk: AVAudioFrameCount = 8192
-    let maxFrames = AVAudioFramePosition(maxSeconds * file.processingFormat.sampleRate)
-    while file.framePosition < min(file.length, maxFrames) {
+    let seconds = min(maxSeconds, maxMatchSeconds)
+    let maxFrames = AVAudioFramePosition(seconds * file.processingFormat.sampleRate)
+    let lastFrame = min(file.length, maxFrames)
+    while file.framePosition < lastFrame {
+      // El ultimo trozo se corta para no pasar del limite.
+      let frames = min(chunk, AVAudioFrameCount(lastFrame - file.framePosition))
       guard let buffer = AVAudioPCMBuffer(
-        pcmFormat: file.processingFormat, frameCapacity: chunk
+        pcmFormat: file.processingFormat, frameCapacity: frames
       ) else { break }
       do {
-        try file.read(into: buffer, frameCount: chunk)
+        try file.read(into: buffer, frameCount: frames)
       } catch {
         // Un trozo cortado a la mitad puede terminar en un cuadro roto.
         break

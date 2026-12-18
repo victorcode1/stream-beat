@@ -66,22 +66,27 @@ void main() {
       expect(calls, ['readStationTitle']);
     });
 
-    test('falls back to Shazam on iOS when the title is not a song', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      handler = (call) async => switch (call.method) {
-        'readStationTitle' => 'Radio Mix FM',
-        _ => {'title': 'Tusa', 'artist': 'Karol G', 'artworkUrl': ''},
-      };
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+      test('falls back to Shazam on ${platform.name}', () async {
+        debugDefaultTargetPlatformOverride = platform;
+        handler = (call) async => switch (call.method) {
+          'readStationTitle' => 'Radio Mix FM',
+          _ => {'title': 'Tusa', 'artist': 'Karol G', 'artworkUrl': ''},
+        };
 
-      final song = await const SongRecognitionService().identifyRadio(
-        streamUrl: 'https://radio.example/stream',
-        stationName: 'Radio Mix FM',
-      );
+        expect(SongRecognitionService.supportsRadio, isTrue);
+        expect(SongRecognitionService.supportsMicrophone, isTrue);
 
-      expect(song.title, 'Tusa');
-      expect(song.fromStation, isFalse);
-      expect(calls, ['readStationTitle', 'recognizeStream']);
-    });
+        final song = await const SongRecognitionService().identifyRadio(
+          streamUrl: 'https://radio.example/stream',
+          stationName: 'Radio Mix FM',
+        );
+
+        expect(song.title, 'Tusa');
+        expect(song.fromStation, isFalse);
+        expect(calls, ['readStationTitle', 'recognizeStream']);
+      });
+    }
 
     test('Android only reports what the station sends', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
