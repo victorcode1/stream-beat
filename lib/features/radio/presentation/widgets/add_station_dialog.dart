@@ -1,7 +1,9 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/radio/data/custom_station.dart';
+import 'package:flow_music/features/radio/data/models/radio_country.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
+import 'package:flow_music/features/radio/data/repositories/country_catalog_repository.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_favorites_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -35,12 +37,38 @@ class _AddStationDialogState extends State<_AddStationDialog> {
   final _name = TextEditingController();
   final _stream = TextEditingController();
   final _website = TextEditingController();
+  final _favicon = TextEditingController();
+  final _countryRepository = CountryCatalogRepository();
+  late List<RadioCountry> _countries;
+  String _countryCode = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _countries = [...radioCountries]..sort((a, b) => a.name.compareTo(b.name));
+    _loadCountries();
+  }
+
+  Future<void> _loadCountries() async {
+    final catalog = await _countryRepository.countries();
+    if (!mounted) return;
+    final countriesByCode = {
+      for (final country in radioCountries) country.code: country,
+      for (final country in catalog) country.code: country,
+    };
+    setState(() {
+      _countries = countriesByCode.values.toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
+    });
+  }
 
   @override
   void dispose() {
     _name.dispose();
     _stream.dispose();
     _website.dispose();
+    _favicon.dispose();
+    _countryRepository.close();
     super.dispose();
   }
 
@@ -58,6 +86,10 @@ class _AddStationDialogState extends State<_AddStationDialog> {
         name: _name.text,
         streamUrl: _stream.text,
         homepage: _website.text,
+        favicon: _favicon.text,
+        country: _countries
+            .where((item) => item.code == _countryCode)
+            .firstOrNull,
       ),
     );
   }
@@ -100,6 +132,40 @@ class _AddStationDialogState extends State<_AddStationDialog> {
                 autocorrect: false,
                 decoration: InputDecoration(
                   labelText: LocaleKeys.station_optional_website.tr(),
+                ),
+                validator: (value) => _validateUrl(value, optional: true),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _countryCode,
+                isExpanded: true,
+                menuMaxHeight: 320,
+                decoration: InputDecoration(
+                  labelText: LocaleKeys.station_optional_country.tr(),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: '',
+                    child: Text(LocaleKeys.station_no_country.tr()),
+                  ),
+                  for (final country in _countries)
+                    DropdownMenuItem(
+                      value: country.code,
+                      child: Text(
+                        '${radioCountryFlag(country.code)} ${country.name}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (code) => _countryCode = code ?? '',
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _favicon,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: LocaleKeys.station_optional_favicon.tr(),
                 ),
                 validator: (value) => _validateUrl(value, optional: true),
                 onFieldSubmitted: (_) => _save(),

@@ -58,6 +58,7 @@ class ParticleGlobe extends StatefulWidget {
     this.currentCountry,
     this.focus,
     this.onViewChanged,
+    this.onBackgroundTap,
     this.autoRotate = true,
     this.userLocation,
     this.satellite,
@@ -73,6 +74,9 @@ class ParticleGlobe extends StatefulWidget {
 
   /// Al soltar el planeta tras girarlo: el punto que queda al centro.
   final ValueChanged<GlobePoint>? onViewChanged;
+
+  /// Toque en el planeta fuera de una bandera o un satélite.
+  final VoidCallback? onBackgroundTap;
 
   /// Giro lento cuando nadie lo toca.
   final bool autoRotate;
@@ -310,7 +314,10 @@ class _ParticleGlobeState extends State<ParticleGlobe>
       unawaited(_showSatelliteLabel());
       return;
     }
-    if (best == null) return;
+    if (best == null) {
+      widget.onBackgroundTap?.call();
+      return;
+    }
     HapticFeedback.selectionClick();
     _closeZoom();
     _flyTo(best.country);

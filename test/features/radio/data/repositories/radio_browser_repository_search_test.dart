@@ -152,6 +152,62 @@ void main() {
     expect(stations.map((station) => station.stationUuid), ['https']);
   });
 
+  test(
+    'loads Panama through a known mirror when discovery returns 503',
+    () async {
+      final requests = <Uri>[];
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        if (request.url.host == 'fi1.api.radio-browser.info') {
+          return http.Response(
+            '[{"name":"Radio Panamá","url":"https://example.com/live"}]',
+            200,
+          );
+        }
+        return http.Response('no available server', 503);
+      });
+      final repository = RadioBrowserRepository(
+        client: client,
+        removalsRepository: _emptyRemovals(),
+      );
+
+      final stations = await repository.searchStations(countryCode: 'PA');
+
+      expect(stations.single.name, 'Radio Panamá');
+      expect(requests.map((uri) => uri.host), [
+        'all.api.radio-browser.info',
+        'fi1.api.radio-browser.info',
+      ]);
+      expect(requests.last.queryParameters['countrycode'], 'PA');
+    },
+  );
+
+  test('discovers mirrors again after all attempts fail', () async {
+    var discoveries = 0;
+    final client = MockClient((request) async {
+      if (request.url.host == 'all.api.radio-browser.info') {
+        discoveries++;
+        if (discoveries == 2) {
+          return http.Response('[{"name":"healthy.radio.test"}]', 200);
+        }
+      }
+      return request.url.host == 'healthy.radio.test'
+          ? http.Response('[]', 200)
+          : http.Response('no available server', 503);
+    });
+    final repository = RadioBrowserRepository(
+      client: client,
+      removalsRepository: _emptyRemovals(),
+    );
+
+    await expectLater(
+      repository.searchStations(countryCode: 'PA'),
+      throwsA(isA<RadioBrowserException>()),
+    );
+    expect(await repository.searchStations(countryCode: 'PA'), isEmpty);
+    expect(discoveries, 2);
+  });
+
   test('refreshes the resolved URL by station UUID before retrying', () async {
     Uri? refreshUri;
     final client = MockClient((request) async {

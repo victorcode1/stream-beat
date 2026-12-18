@@ -60,6 +60,7 @@ void main() {
       await tester.runAsync(loadGlobePoints);
       final panama = findRadioCountryByCode('PA')!;
       RadioCountry? selected;
+      var backgroundTaps = 0;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -70,6 +71,7 @@ void main() {
                   countries: [panama],
                   currentCountry: panama,
                   onCountrySelected: (country) => selected = country,
+                  onBackgroundTap: () => backgroundTaps++,
                 ),
               ),
             ),
@@ -113,6 +115,11 @@ void main() {
       await tester.pump();
       expect(selected, panama);
       expect(find.byType(CloseButton), findsNothing);
+      expect(backgroundTaps, 0);
+
+      await tester.tapAt(center + const Offset(0, 85));
+      await tester.pump();
+      expect(backgroundTaps, 1);
     },
   );
 

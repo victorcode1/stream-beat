@@ -851,6 +851,13 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
               ),
             ),
           ),
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: _hideStations,
+            ),
+          ),
           Padding(
             padding: EdgeInsets.only(
               bottom: reservedSheetHeight + sheetBottomInset,
@@ -989,6 +996,7 @@ class _RadioMapExplorerPageState extends ConsumerState<RadioMapExplorerPage> {
                                                 moveMap: false,
                                               ),
                                           onViewChanged: _onGlobeMoved,
+                                          onBackgroundTap: _hideStations,
                                           userLocation: _userLocation,
                                           satellite: satellite,
                                         ),

@@ -27,7 +27,10 @@ class RadioBrowserRepository {
 
   static const _serverDiscoveryUrl =
       'https://all.api.radio-browser.info/json/servers';
-  static const _fallbackBaseUrl = 'https://de1.api.radio-browser.info';
+  static const _fallbackBaseUrls = [
+    'https://fi1.api.radio-browser.info',
+    'https://de1.api.radio-browser.info',
+  ];
   static const _maximumServersPerRequest = 3;
 
   final StationRemovalsRepository removalsRepository;
@@ -267,9 +270,10 @@ class RadioBrowserRepository {
   ]) async {
     final servers = await _resolveBaseUrls();
     final preferred = _preferredBaseUrl;
+    final discoveredServers = <String>{?preferred, ...servers};
     final orderedServers = <String>{
-      ?preferred,
-      ...servers,
+      ...discoveredServers.take(_maximumServersPerRequest - 1),
+      ..._fallbackBaseUrls,
     }.take(_maximumServersPerRequest);
     http.Response? lastResponse;
     Object? lastError;
@@ -293,6 +297,10 @@ class RadioBrowserRepository {
       }
     }
 
+    if (identical(_baseUrls, servers) && _preferredBaseUrl == preferred) {
+      _baseUrls = null;
+      _preferredBaseUrl = null;
+    }
     if (lastResponse != null) return lastResponse;
     throw RadioBrowserException(
       'Radio Browser request failed${lastError == null ? '' : ': $lastError'}',
@@ -326,10 +334,9 @@ class RadioBrowserRepository {
         }
       }
     } catch (_) {
-      // A known public mirror is appended below.
+      // The public fallback mirrors are usable without server discovery.
     }
 
-    discovered.add(_fallbackBaseUrl);
     final result = discovered.toList(growable: false);
     _baseUrls = result;
     _baseUrlsFuture = null;

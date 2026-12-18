@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flow_music/features/radio/data/models/radio_country.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
 
 Uri? stationWebUri(String value) {
@@ -27,11 +28,16 @@ RadioStation createCustomStation({
   required String name,
   required String streamUrl,
   String homepage = '',
+  String favicon = '',
+  RadioCountry? country,
 }) {
   if (name.trim().isEmpty) throw const FormatException('name');
   final stream = stationWebUri(streamUrl);
   final website = homepage.trim().isEmpty ? null : stationWebUri(homepage);
-  if (stream == null || (homepage.trim().isNotEmpty && website == null)) {
+  final logo = favicon.trim().isEmpty ? null : stationWebUri(favicon);
+  if (stream == null ||
+      (homepage.trim().isNotEmpty && website == null) ||
+      (favicon.trim().isNotEmpty && logo == null)) {
     throw const FormatException('url');
   }
   final random = Random.secure();
@@ -45,5 +51,8 @@ RadioStation createCustomStation({
     'url': stream.toString(),
     'url_resolved': stream.toString(),
     'homepage': website?.toString() ?? '',
+    'favicon': logo?.toString() ?? '',
+    'country': country?.name ?? '',
+    'countrycode': country?.code ?? '',
   });
 }

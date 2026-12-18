@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flow_music/features/radio/data/custom_station.dart';
+import 'package:flow_music/features/radio/data/models/radio_country.dart';
 import 'package:flow_music/features/radio/data/radio_favorites_repository.dart';
 import 'package:flow_music/features/radio/data/models/radio_station.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,14 @@ void main() {
       ),
       throwsFormatException,
     );
+    expect(
+      () => createCustomStation(
+        name: 'Radio',
+        streamUrl: 'https://host/live',
+        favicon: 'file:///logo.png',
+      ),
+      throwsFormatException,
+    );
   });
 
   test('creates unique custom IDs, trims fields, and round trips JSON', () {
@@ -59,6 +68,8 @@ void main() {
       first.stationUuid,
     );
     expect(second.homepage, isEmpty);
+    expect(second.countryCode, isEmpty);
+    expect(second.artworkUrl, isEmpty);
   });
 
   test(
@@ -77,12 +88,18 @@ void main() {
       final station = createCustomStation(
         name: 'Local radio',
         streamUrl: 'https://host/live',
+        favicon: ' https://host/logo.png ',
+        country: findRadioCountryByCode('PA')!,
       );
       await repository.toggle(station);
       await box.close();
       box = await Hive.openBox(radioFavoritesBoxName);
-      expect(repository.readAll().single.isCustomStation, isTrue);
-      expect(repository.readAll().single.name, 'Local radio');
+      final saved = repository.readAll().single;
+      expect(saved.isCustomStation, isTrue);
+      expect(saved.name, 'Local radio');
+      expect(saved.country, 'Panama');
+      expect(saved.countryCode, 'PA');
+      expect(saved.artworkUrl, 'https://host/logo.png');
       await repository.remove(station.stationUuid);
       expect(repository.readAll(), isEmpty);
     },

@@ -374,6 +374,9 @@ abstract class LocaleKeys {
   static const station_name_required = 'station_name_required';
   static const station_stream_url = 'station_stream_url';
   static const station_optional_website = 'station_optional_website';
+  static const station_optional_country = 'station_optional_country';
+  static const station_no_country = 'station_no_country';
+  static const station_optional_favicon = 'station_optional_favicon';
   static const station_invalid_url = 'station_invalid_url';
   static const station_save_error = 'station_save_error';
   static const exit_dialog_title = 'exit_dialog_title';
