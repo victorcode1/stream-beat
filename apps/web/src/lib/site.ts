@@ -22,10 +22,10 @@ export const site = {
     {
       name: "StreamBeat Music",
       branch: "main",
-      version: "0.1.2 (16)",
+      version: "0.1.4 (18)",
       description:
         "Búsqueda y reproducción de música, además de radio en vivo.",
-      url: "https://github.com/victorcode1/stream-beat/releases/download/music-macos-v0.1.2-16/StreamBeat-Music-0.1.2-16-macOS.dmg",
+      url: "https://github.com/victorcode1/stream-beat/releases/download/music-macos-v0.1.4-18/StreamBeat-Music-0.1.4-18-macOS.dmg",
     },
   ],
   privacy: "https://victorcode1.github.io/stream-beat/privacy/",
