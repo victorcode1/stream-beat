@@ -19,37 +19,43 @@ void main() {
     expect(Sentry.isEnabled, isFalse);
   });
 
+  SentryEvent failure(String code, {String? message, String? details}) {
+    return SentryEvent(
+      throwable: PlatformException(
+        code: code,
+        message: message,
+        details: details,
+      ),
+    );
+  }
+
   test('filters recoverable Android radio source failures', () {
-    final event = SentryEvent(
-      throwable: PlatformException(
-        code: 'AndroidAudioError',
+    final events = [
+      failure('ERROR_CODE_IO_BAD_HTTP_STATUS', message: 'Source error'),
+      failure('ERROR_CODE_IO_NETWORK_CONNECTION_FAILED'),
+      failure('ERROR_CODE_PARSING_MANIFEST_MALFORMED'),
+      failure(
+        'AndroidAudioError',
         message: 'Failed to set source.',
-        details: 'MEDIA_ERROR_UNKNOWN {what:1}, MEDIA_ERROR_SYSTEM',
+        details: 'ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED',
       ),
-    );
+    ];
 
-    expect(SentryConfig.isRecoverableRadioPlaybackError(event), isTrue);
+    for (final event in events) {
+      expect(SentryConfig.isRecoverableRadioPlaybackError(event), isTrue);
+    }
   });
 
-  test('keeps unrelated Android audio failures', () {
-    final event = SentryEvent(
-      throwable: PlatformException(
-        code: 'AndroidAudioError',
-        message: 'Audio focus was denied.',
-      ),
-    );
+  test('keeps failures caused by the app or the device', () {
+    final events = [
+      failure('AndroidAudioError', message: 'Audio focus was denied.'),
+      failure('ERROR_CODE_IO_NO_PERMISSION'),
+      failure('ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED'),
+      failure('ERROR_CODE_DECODING_FAILED'),
+    ];
 
-    expect(SentryConfig.isRecoverableRadioPlaybackError(event), isFalse);
-  });
-
-  test('does not silence the runtime failure reported in STREAMBEAT-HB', () {
-    final event = SentryEvent(
-      throwable: PlatformException(
-        code: 'AndroidAudioError',
-        message: 'MEDIA_ERROR_UNKNOWN {what:1}',
-        details: 'MEDIA_ERROR_SYSTEM',
-      ),
-    );
-    expect(SentryConfig.isRecoverableRadioPlaybackError(event), isFalse);
+    for (final event in events) {
+      expect(SentryConfig.isRecoverableRadioPlaybackError(event), isFalse);
+    }
   });
 }

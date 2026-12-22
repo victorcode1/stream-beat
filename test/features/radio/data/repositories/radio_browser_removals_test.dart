@@ -141,6 +141,7 @@ void main() {
       var calls = 0;
       final repository = RadioBrowserRepository(
         removalsRepository: removals(),
+        resolveProtocolRedirects: false,
         client: MockClient((_) async {
           calls++;
           return http.Response('{}', 200);

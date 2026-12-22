@@ -10,6 +10,8 @@ environment:
 dependencies:
   speech_to_text: ^7.5.0
   audioplayers: ^6.0.0
+  # Reproduce con ExoPlayer en Android: MediaPlayer no inicia los directos AAC.
+  audioplayers_android_exo: ^0.1.4
   crypto: ^3.0.7
   easy_localization: ^3.0.8
   flutter:

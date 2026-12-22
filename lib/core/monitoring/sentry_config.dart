@@ -32,8 +32,8 @@ abstract final class SentryConfig {
         // enabling PII collection.
         ..enableTombstone = true
         ..sendDefaultPii = false
-        // Radio streams are third-party resources. audioplayers reports an
-        // unavailable/unsupported stream as AndroidAudioError before our
+        // Radio streams are third-party resources. ExoPlayer reports an
+        // unavailable or unsupported stream as an IO/parsing error before our
         // playback retry layer can refresh the URL and show recoverable UI.
         // Do not report those expected failures as fatal production crashes.
         ..beforeSend = _beforeSend
@@ -49,25 +49,23 @@ abstract final class SentryConfig {
   static bool isRecoverableRadioPlaybackError(SentryEvent event) {
     final throwable = event.throwable;
     if (throwable is PlatformException &&
-        throwable.code == 'AndroidAudioError' &&
-        _isFailedRadioSource('${throwable.message} ${throwable.details}')) {
+        _radioSourceError.hasMatch('${throwable.code} ${throwable.details}')) {
       return true;
     }
 
     return event.exceptions?.any((exception) {
           final description = '${exception.type} ${exception.value}';
           return description.contains('PlatformException') &&
-              description.contains('AndroidAudioError') &&
-              _isFailedRadioSource(description);
+              _radioSourceError.hasMatch(description);
         }) ??
         false;
   }
 
-  static bool _isFailedRadioSource(String description) {
-    return description.contains('Failed to set source') &&
-        (description.contains('MEDIA_ERROR_UNKNOWN') ||
-            description.contains('MEDIA_ERROR_SYSTEM'));
-  }
+  /// Fallos de la emisora: red, respuesta HTTP o formato. Los permisos y el
+  /// tráfico sin cifrar bloqueado son errores de la app y sí se reportan.
+  static final _radioSourceError = RegExp(
+    r'ERROR_CODE_(?:IO_(?!NO_PERMISSION|CLEARTEXT_NOT_PERMITTED)|PARSING_)',
+  );
 
   static double _resolveTracesSampleRate() {
     final configuredRate = double.tryParse(_tracesSampleRate);

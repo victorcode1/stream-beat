@@ -225,6 +225,7 @@ void main() {
     final repository = RadioBrowserRepository(
       client: client,
       removalsRepository: _emptyRemovals(),
+      resolveProtocolRedirects: false,
     );
     final station = RadioStation.fromJson(const {
       'stationuuid': 'station-1',
@@ -240,6 +241,78 @@ void main() {
     expect(refreshUri?.path, '/json/stations/byuuid');
     expect(refreshUri?.queryParameters['uuids'], 'station-1');
     expect(refreshed, 'https://new.example/live');
+  });
+
+  group('protocol redirects on retry', () {
+    Future<String> refresh(
+      Map<String, String> redirects, {
+      bool enabled = true,
+      bool requireHttps = false,
+    }) {
+      final repository = RadioBrowserRepository(
+        client: MockClient((request) async {
+          if (request.url.host.endsWith('radio-browser.info')) {
+            return http.Response('[]', 200);
+          }
+          final target = redirects['${request.url}'];
+          return target == null
+              ? http.Response('', 200)
+              : http.Response('', 302, headers: {'location': target});
+        }),
+        removalsRepository: _emptyRemovals(),
+        requireHttps: requireHttps,
+        resolveProtocolRedirects: enabled,
+      );
+      return repository.refreshResolvedUrl(
+        RadioStation.fromJson(const {
+          'stationuuid': 'station-1',
+          'name': 'Radio',
+          'url_resolved': 'https://radio.example/live',
+        }),
+      );
+    }
+
+    test('uses the final URL when the protocol changes', () async {
+      final url = await refresh({
+        'https://radio.example/live': '/hop',
+        'https://radio.example/hop': 'http://edge.example/live',
+      });
+
+      expect(url, 'http://edge.example/live');
+    });
+
+    test('keeps the original URL when the protocol does not change', () async {
+      final url = await refresh({
+        'https://radio.example/live': 'https://edge.example/live',
+      });
+
+      expect(url, 'https://radio.example/live');
+    });
+
+    test('keeps the original URL on a redirect loop', () async {
+      final url = await refresh({
+        'https://radio.example/live': 'http://radio.example/live',
+        'http://radio.example/live': 'https://radio.example/live',
+      });
+
+      expect(url, 'https://radio.example/live');
+    });
+
+    test('never downgrades to HTTP when HTTPS is required', () async {
+      final url = await refresh({
+        'https://radio.example/live': 'http://edge.example/live',
+      }, requireHttps: true);
+
+      expect(url, 'https://radio.example/live');
+    });
+
+    test('does nothing on platforms that follow them natively', () async {
+      final url = await refresh({
+        'https://radio.example/live': 'http://edge.example/live',
+      }, enabled: false);
+
+      expect(url, 'https://radio.example/live');
+    });
   });
 
   test('does not fall back to HTTP when HTTPS is required', () async {

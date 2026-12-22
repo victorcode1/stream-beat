@@ -16,6 +16,7 @@ class RadioBrowserRepository {
     StationRemovalsRepository? removalsRepository,
     Duration requestTimeout = const Duration(seconds: 10),
     bool? requireHttps,
+    bool? resolveProtocolRedirects,
     RadioStationHealthRepository? healthRepository,
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null,
@@ -23,6 +24,9 @@ class RadioBrowserRepository {
            removalsRepository ?? StationRemovalsRepository.instance,
        _requestTimeout = requestTimeout,
        _requireHttps = requireHttps ?? kIsWeb,
+       _resolveProtocolRedirects =
+           resolveProtocolRedirects ??
+           (!kIsWeb && defaultTargetPlatform == TargetPlatform.android),
        healthRepository = healthRepository ?? RadioStationHealthRepository();
 
   static const _serverDiscoveryUrl =
@@ -32,12 +36,14 @@ class RadioBrowserRepository {
     'https://de1.api.radio-browser.info',
   ];
   static const _maximumServersPerRequest = 3;
+  static const _maximumRedirects = 5;
 
   final StationRemovalsRepository removalsRepository;
   final http.Client _client;
   final bool _ownsClient;
   final Duration _requestTimeout;
   final bool _requireHttps;
+  final bool _resolveProtocolRedirects;
   final RadioStationHealthRepository healthRepository;
   List<String>? _baseUrls;
   Future<List<String>>? _baseUrlsFuture;
@@ -160,6 +166,45 @@ class RadioBrowserRepository {
   /// Used before the automatic retry so a changed redirect/playlist is not
   /// retried with the same stale resolved URL.
   Future<String> refreshResolvedUrl(
+    RadioStation station, {
+    String? fallbackUrl,
+  }) async {
+    final url = await _refreshStreamUrl(station, fallbackUrl: fallbackUrl);
+    if (!_resolveProtocolRedirects) return url;
+    final target = await _protocolRedirectTarget(url);
+    if (target == null || !_canUseStreamUrl(target)) return url;
+    _checkResolvedUrl(station, target);
+    return target;
+  }
+
+  /// ExoPlayer no sigue redirecciones que cambian entre http y https. Devuelve
+  /// el destino final solo en ese caso; las demás las resuelve el reproductor.
+  Future<String?> _protocolRedirectTarget(String url) async {
+    var current = Uri.parse(url);
+    var changesProtocol = false;
+    try {
+      for (var hop = 0; hop < _maximumRedirects; hop++) {
+        final request = http.Request('GET', current)..followRedirects = false;
+        final response = await _client.send(request).timeout(_requestTimeout);
+        // La emisora transmite sin fin: basta con las cabeceras.
+        unawaited(response.stream.listen(null, onError: (_) {}).cancel());
+        final location = response.headers['location'];
+        final redirects =
+            response.statusCode >= 300 && response.statusCode < 400;
+        if (!redirects || location == null) {
+          return changesProtocol ? current.toString() : null;
+        }
+        final next = current.resolve(location);
+        changesProtocol |= next.scheme != current.scheme;
+        current = next;
+      }
+    } catch (_) {
+      // Sin respuesta no hay un destino mejor que la URL original.
+    }
+    return null;
+  }
+
+  Future<String> _refreshStreamUrl(
     RadioStation station, {
     String? fallbackUrl,
   }) async {
