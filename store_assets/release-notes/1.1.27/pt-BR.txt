@@ -1,0 +1,6 @@
+• Conheça o artista: quando uma música é reconhecida, você vê a foto, o país e o gênero.
+• Notícias do país que você escolher no mapa.
+• A Estação Espacial Internacional, ao vivo sobre o planeta.
+• Botão para voltar ao seu país e sua localização no mapa.
+• O rádio se adapta melhor aos dados móveis e se reconecta sozinho.
+• Lista de estações mais estável e melhorias gerais.

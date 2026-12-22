@@ -15,17 +15,17 @@ export const site = {
     {
       name: "StreamBeat Radio",
       branch: "radio",
-      version: "1.1.26 (39)",
+      version: "1.1.27 (40)",
       description: "Emisoras en vivo, mapa mundial y favoritos.",
-      url: "https://github.com/victorcode1/stream-beat/releases/download/radio-macos-v1.1.26-39/StreamBeat-Radio-1.1.26-39-macOS.dmg",
+      url: "https://github.com/victorcode1/stream-beat/releases/download/radio-macos-v1.1.27-40/StreamBeat-Radio-1.1.27-40-macOS.dmg",
     },
     {
       name: "StreamBeat Music",
       branch: "main",
-      version: "0.1.1 (15)",
+      version: "0.1.2 (16)",
       description:
         "Búsqueda y reproducción de música, además de radio en vivo.",
-      url: "https://github.com/victorcode1/stream-beat/releases/download/music-macos-v0.1.1-15/StreamBeat-Music-0.1.1-15-macOS.dmg",
+      url: "https://github.com/victorcode1/stream-beat/releases/download/music-macos-v0.1.2-16/StreamBeat-Music-0.1.2-16-macOS.dmg",
     },
   ],
   privacy: "https://victorcode1.github.io/stream-beat/privacy/",

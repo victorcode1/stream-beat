@@ -1,0 +1,6 @@
+• Meet the artist: when “What’s playing?” recognizes a song, you’ll see their photo, country and genre.
+• Headlines from the country you pick on the map.
+• The International Space Station, live over the planet.
+• A button to return to your country, plus your location on the map.
+• Radio adapts better to mobile data and reconnects by itself.
+• A more reliable station directory and general improvements.
