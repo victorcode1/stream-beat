@@ -194,6 +194,9 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
                       author: controller.displayAuthor ?? '',
                       thumbnailUrl: controller.displayThumbnailUrl ?? '',
                     ),
+              onRetryPlayback: controller.playbackFailed
+                  ? controller.resumePlayback
+                  : null,
               onPrevious: autoplayQueue.hasPrevious
                   ? () => SongWidget.pageController.playFromQueue(
                       controller: controller,

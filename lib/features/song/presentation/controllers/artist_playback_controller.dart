@@ -25,7 +25,9 @@ class ArtistPlaybackController {
     queue.enqueue(songs, index, collection: true);
     if (controller.currentVideoId == song.videoId) {
       if (controller.isLoading) return;
-      await (isPlaying ? flowAudioHandler.pause() : flowAudioHandler.play());
+      await (isPlaying
+          ? flowAudioHandler.pause()
+          : controller.resumePlayback(knownDuration: song.duration));
       return;
     }
 

@@ -347,6 +347,7 @@ class SongController extends ChangeNotifier {
   }
 
   void _invalidatePlaybackRequests() {
+    _playbackFailed = false;
     _playbackGeneration++;
   }
 
@@ -413,6 +414,20 @@ class SongController extends ChangeNotifier {
     } else {
       await playVideo(id: id);
     }
+  }
+
+  /// Reanuda la cancion actual, o la vuelve a pedir si no llego a sonar.
+  ///
+  /// Tras un fallo el reproductor conserva la fuente anterior (por ejemplo,
+  /// una emisora) y un `play()` directo la haria sonar en su lugar. Mientras
+  /// la cancion se prepara pasa lo mismo, y ella sola arranca al terminar.
+  Future<void> resumePlayback({Duration? knownDuration}) async {
+    if (_isLoading) return;
+    final id = _currentVideoId;
+    if (_playbackFailed && id != null) {
+      return autoPlay(id: id, knownDuration: knownDuration);
+    }
+    return _audioHandler.play();
   }
 
   /// Pista para encolar en el reproductor nativo detras de la actual.

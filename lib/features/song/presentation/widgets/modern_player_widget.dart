@@ -40,6 +40,10 @@ class ModernPlayerWidget extends StatefulWidget {
   final Future<void> Function()? onDownloadedFilePressed;
   final Future<void> Function()? onSaveOfflinePressed;
   final Future<void> Function()? onRemoveOfflinePressed;
+
+  /// Vuelve a pedir la cancion cuando no llego a sonar. Null si no fallo: el
+  /// boton central solo pausa o reanuda.
+  final VoidCallback? onRetryPlayback;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final bool repeatEnabled;
@@ -98,6 +102,7 @@ class ModernPlayerWidget extends StatefulWidget {
     this.onDownloadedFilePressed,
     this.onSaveOfflinePressed,
     this.onRemoveOfflinePressed,
+    this.onRetryPlayback,
     this.onPrevious,
     this.onNext,
     this.repeatEnabled = false,
@@ -211,7 +216,8 @@ class _ModernPlayerWidgetState extends State<ModernPlayerWidget> {
           isPlaying: playerState.isPlaying,
           isMuted: playerState.isMuted,
           volume: playerState.volume,
-          onTogglePlayPause: _controller.togglePlayPause,
+          onTogglePlayPause:
+              widget.onRetryPlayback ?? _controller.togglePlayPause,
           onSeek: _controller.seekTo,
           onSkipBackward: () => _controller.skip(-10),
           onSkipForward: () => _controller.skip(10),

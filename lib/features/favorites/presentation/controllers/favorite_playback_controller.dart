@@ -52,6 +52,8 @@ class FavoritePlaybackController {
 
   /// Pausa o reanuda la cancion activa sin reiniciarla.
   Future<void> togglePlayback({required bool isPlaying}) {
-    return isPlaying ? flowAudioHandler.pause() : flowAudioHandler.play();
+    return isPlaying
+        ? flowAudioHandler.pause()
+        : ref.read(songController).resumePlayback();
   }
 }
