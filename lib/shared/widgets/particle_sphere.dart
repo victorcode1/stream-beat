@@ -166,7 +166,6 @@ class _ParticleSphereState extends State<ParticleSphere> {
   late _SphereCloud _cloud;
   Timer? _timer;
   int _timerFps = 0;
-  bool _foreground = true;
 
   /// Avance de la transformacion en planeta (0 esfera, 1 planeta).
   double _morph = 0;
@@ -181,16 +180,24 @@ class _ParticleSphereState extends State<ParticleSphere> {
   void initState() {
     super.initState();
     _cloud = _SphereCloud.generate(widget.particleCount);
-    _lifecycle = AppLifecycleListener(
-      onStateChange: (state) {
-        _foreground = state == AppLifecycleState.resumed;
-        _syncTimer();
-      },
-    );
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncTimer());
     widget.pointer?.addListener(_onPointer);
     particlePlanetTarget.addListener(_onPlanet);
     _onPlanet();
     _syncTimer();
+  }
+
+  bool get _windowVisible {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) return true;
+    // Una ventana de escritorio puede seguir visible aunque pierda el foco.
+    if (kIsWeb || state != AppLifecycleState.inactive) return false;
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux => true,
+      _ => false,
+    };
   }
 
   void _onPlanet() {
@@ -254,11 +261,11 @@ class _ParticleSphereState extends State<ParticleSphere> {
   }
 
   bool get _running =>
-      _foreground && widget.visible && !widget.paused && !_hidden;
+      _windowVisible && widget.visible && !widget.paused && !_hidden;
 
   bool get _fast => _cloud.active || _morphing;
 
-  /// Corre solo en primer plano y sin pausa; al parar conserva el angulo.
+  /// Corre solo con la ventana visible y sin pausa; al parar conserva el angulo.
   void _syncTimer() {
     if (!_running) {
       _stopTimer();

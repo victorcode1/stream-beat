@@ -9,6 +9,35 @@ Future<void> _frames(WidgetTester tester, int count) async {
 }
 
 void main() {
+  testWidgets('la esfera sigue animada en una ventana visible sin foco', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    addTearDown(() {
+      particlePlanetTarget.value = null;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: ParticleSphere(particleCount: 200)),
+    );
+    final sphere = find.descendant(
+      of: find.byType(ParticleSphere),
+      matching: find.byType(CustomPaint),
+    );
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    particlePlanetTarget.value = const Rect.fromLTWH(0, 0, 200, 200);
+    await _frames(tester, 90);
+    expect(sphere, findsOneWidget);
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await _frames(tester, 90);
+    expect(sphere, findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
   testWidgets('la esfera se vuelve planeta y regresa al salir', (tester) async {
     final onRadio = ValueNotifier(false);
     await tester.pumpWidget(
