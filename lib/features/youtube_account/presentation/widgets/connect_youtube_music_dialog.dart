@@ -3,13 +3,17 @@ import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
 import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_account_controller.dart';
 import 'package:flow_music/features/youtube_account/presentation/pages/youtube_music_login_page.dart';
+import 'package:flow_music/features/youtube_account/presentation/widgets/youtube_extension_login_dialog.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// Conecta la cuenta: con el inicio de sesion integrado donde existe y, si
-/// no, pegando la cookie.
+/// Conecta la cuenta: en la web con la extension; en las apps con el inicio de
+/// sesion integrado donde existe y, si no, pegando la cookie.
 Future<void> connectYouTubeMusic(BuildContext context) async {
-  if (supportsYouTubeMusicWebLogin) {
+  if (kIsWeb) {
+    await showYouTubeExtensionLogin(context);
+  } else if (supportsYouTubeMusicWebLogin) {
     await showYouTubeMusicLogin(context);
   } else {
     await showConnectYouTubeMusicDialog(context);

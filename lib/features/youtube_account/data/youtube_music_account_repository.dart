@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flow_music/features/autoplay/data/mix_playlist_repository.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
+import 'package:flow_music/features/youtube_account/data/youtube_extension_client.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_cookie.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_library_parser.dart';
 import 'package:http/http.dart' as http;
@@ -23,7 +24,7 @@ class YouTubeMusicAccountRepository {
     this._cookie, {
     http.Client? client,
     DateTime Function()? clock,
-  }) : _client = client ?? http.Client(),
+  }) : _client = client ?? createYouTubeClient(),
        _clock = clock ?? DateTime.now;
 
   static const _parser = YouTubeMusicLibraryParser();

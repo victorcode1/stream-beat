@@ -17,7 +17,6 @@ class YouTubeMusicAccountButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // En web el navegador no deja enviar la cookie de sesion.
     if (!youtubeAccountAvailable) return const SizedBox.shrink();
 
     final connected = ref.watch(youtubeMusicAccountControllerProvider) != null;

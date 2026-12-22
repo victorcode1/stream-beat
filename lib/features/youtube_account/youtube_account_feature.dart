@@ -8,6 +8,14 @@ const bool _youtubeAccountEnabled = bool.fromEnvironment(
   defaultValue: true,
 );
 
-/// Si la app ofrece la cuenta. En web nunca: el navegador no deja enviar la
-/// cookie de sesion.
-bool get youtubeAccountAvailable => _youtubeAccountEnabled && !kIsWeb;
+/// Si la app ofrece la cuenta. En la web solo en computadoras: la sesion llega
+/// por la extension de Chrome, que no existe en los navegadores del telefono.
+bool get youtubeAccountAvailable =>
+    _youtubeAccountEnabled && (!kIsWeb || _isDesktop);
+
+bool get _isDesktop => switch (defaultTargetPlatform) {
+  TargetPlatform.macOS ||
+  TargetPlatform.windows ||
+  TargetPlatform.linux => true,
+  _ => false,
+};

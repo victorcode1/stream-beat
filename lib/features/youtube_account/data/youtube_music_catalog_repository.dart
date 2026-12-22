@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/search/data/repositories/youtube_suggestions_repository.dart';
+import 'package:flow_music/features/youtube_account/data/youtube_extension_client.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_catalog_models.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_catalog_parser.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_cookie.dart';
@@ -25,7 +26,7 @@ class YouTubeMusicCatalogRepository {
   YouTubeMusicCatalogRepository({
     http.Client? client,
     YouTubeSessionHeaders? session,
-  }) : _client = client ?? http.Client(),
+  }) : _client = client ?? createYouTubeClient(),
        _session = session;
 
   static const _parser = YouTubeMusicCatalogParser();

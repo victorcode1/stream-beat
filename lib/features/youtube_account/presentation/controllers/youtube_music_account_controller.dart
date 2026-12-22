@@ -1,6 +1,7 @@
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/search/data/repositories/youtube_suggestions_repository.dart';
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
+import 'package:flow_music/features/youtube_account/data/extension/youtube_extension.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_library_store.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_catalog_repository.dart';
@@ -8,6 +9,7 @@ import 'package:flow_music/features/youtube_account/data/youtube_music_cookie.da
 import 'package:flow_music/features/youtube_account/data/youtube_music_library_parser.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_sync.dart';
 import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
+import 'package:flutter/foundation.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -197,6 +199,7 @@ final youtubeMusicPlaylistTracksProvider =
 /// una prueba interna y no debe llegar a la version de las tiendas.
 class YouTubeMusicAccountController extends Notifier<YouTubeMusicCookie?> {
   static const _cookieKey = 'youtube_music_cookie';
+  static const _extensionKey = 'youtube_music_extension';
 
   Box get _box => Hive.box(settingsBoxName);
 
@@ -204,6 +207,12 @@ class YouTubeMusicAccountController extends Notifier<YouTubeMusicCookie?> {
   YouTubeMusicCookie? build() {
     // Con la cuenta apagada al compilar, ninguna peticion lleva sesion.
     if (!youtubeAccountAvailable) return null;
+    if (kIsWeb) {
+      final connected = _box.get(_extensionKey) == true;
+      return connected && youtubeExtensionInstalled
+          ? YouTubeMusicCookie.extensionSession
+          : null;
+    }
     final raw = _box.get(_cookieKey);
     return raw is String ? YouTubeMusicCookie.tryParse(raw) : null;
   }
@@ -219,10 +228,19 @@ class YouTubeMusicAccountController extends Notifier<YouTubeMusicCookie?> {
     return true;
   }
 
+  /// Conecta la sesion que la extension encontro en el navegador. Lanza si
+  /// YouTube la rechaza.
+  Future<void> connectExtension() async {
+    const session = YouTubeMusicCookie.extensionSession;
+    await YouTubeMusicAccountRepository(session).fetchPlaylists();
+    await _box.put(_extensionKey, true);
+    state = session;
+  }
+
   /// Cierra la sesion y borra la copia local de la cuenta: otra cuenta no
   /// debe ver las listas de esta.
   Future<void> disconnect() async {
-    await _box.delete(_cookieKey);
+    await _box.deleteAll([_cookieKey, _extensionKey]);
     await ref.read(youtubeLibraryProvider.notifier).clear();
     state = null;
   }
