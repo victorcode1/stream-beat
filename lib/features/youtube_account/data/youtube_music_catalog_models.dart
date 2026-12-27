@@ -25,10 +25,21 @@ class YouTubeMusicAlbumCard {
 
 /// Fila de albumes de la pagina de un artista («Álbumes», «Sencillos»).
 class YouTubeMusicAlbumShelf {
-  const YouTubeMusicAlbumShelf({required this.title, required this.albums});
+  const YouTubeMusicAlbumShelf({
+    required this.title,
+    required this.albums,
+    this.moreBrowseId,
+    this.moreParams,
+  });
 
   final String title;
+
+  /// Los primeros de la fila; el resto se pide con [moreBrowseId].
   final List<YouTubeMusicAlbumCard> albums;
+
+  /// Pagina del boton «Más» de la fila; null si ya se ven todos.
+  final String? moreBrowseId;
+  final String? moreParams;
 }
 
 /// Pagina de un artista de YouTube Music.
@@ -42,6 +53,7 @@ class YouTubeMusicArtistPage {
     required this.topSongs,
     required this.albumShelves,
     required this.similarArtists,
+    this.songsPlaylistId,
     this.subscriptionChannelId,
     this.subscribed,
   });
@@ -54,6 +66,10 @@ class YouTubeMusicArtistPage {
   /// «5,67 K suscriptores»; puede venir vacio.
   final String subscriberText;
   final List<YouTubeSearchSuggestion> topSongs;
+
+  /// Lista completa de las canciones mas escuchadas; [topSongs] solo trae las
+  /// primeras.
+  final String? songsPlaylistId;
   final List<YouTubeMusicAlbumShelf> albumShelves;
   final List<YouTubeMusicArtist> similarArtists;
 

@@ -842,10 +842,15 @@ void main() {
         await YouTubeMusicAccountRepository(
           cookie,
           client: client,
+          clock: () => DateTime.utc(2026, 12, 26, 23),
         ).recordPlayback('a1');
 
         expect(calls, hasLength(2));
-        expect(jsonDecode(calls.first.body)['videoId'], 'a1');
+        final sent = jsonDecode(calls.first.body) as Map<String, dynamic>;
+        expect(sent['videoId'], 'a1');
+        expect(sent['playbackContext']['contentPlaybackContext'], {
+          'signatureTimestamp': 20812,
+        });
         final stats = calls.last;
         expect(stats.method, 'GET');
         expect(stats.url.host, 's.youtube.com');

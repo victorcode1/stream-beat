@@ -48,4 +48,4 @@ final class SearchDataProvider
   }
 }
 
-String _$searchDataHash() => r'170f5422afdcf0cf283c27fb211f16450ddcf4db';
+String _$searchDataHash() => r'0d613e39ac1d89b94a9a3ae1e41a1f1c43f2ac53';

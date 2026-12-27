@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flow_music/core/audio/recent_audio_stub.dart'
+    if (dart.library.io) 'package:flow_music/core/audio/recent_audio_io.dart';
 import 'package:flow_music/features/history/data/playback_history_entry.dart';
 import 'package:flow_music/features/history/data/playback_history_repository.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -55,6 +59,8 @@ class PlaybackHistoryController extends Notifier<List<PlaybackHistoryEntry>> {
   Future<void> clear() async {
     await _repository.clear();
     state = const [];
+    // Quien borra lo que escucho no espera que el audio siga guardado.
+    unawaited(clearRecentAudio());
   }
 
   Future<void> _record(PlaybackHistoryEntry entry) async {

@@ -156,6 +156,38 @@ void main() {
       expect(artist.similarArtists.single.id, 'UCkid');
     });
 
+    test('lee donde esta el resto de canciones y sencillos', () {
+      final singles = _carousel('Singles', [_card('Win', '2020', 'MPREb_2')]);
+      final header =
+          (singles['musicCarouselShelfRenderer']! as Map)['header'] as Map;
+      (header['musicCarouselShelfBasicHeaderRenderer']
+          as Map)['moreContentButton'] = {
+        'buttonRenderer': {
+          'navigationEndpoint': {
+            'browseEndpoint': {'browseId': 'MPADUC1', 'params': 'p1'},
+          },
+        },
+      };
+      final artist = parser.parseArtist(
+        _page([
+          {
+            'musicShelfRenderer': {
+              'contents': [_songRow('s1', 'El Chen Chen', 'Pascual')],
+              'bottomEndpoint': {
+                'browseEndpoint': {'browseId': 'VLOLAK5uy_songs'},
+              },
+            },
+          },
+          singles,
+        ]),
+        'UC1',
+      );
+
+      expect(artist.songsPlaylistId, 'OLAK5uy_songs');
+      expect(artist.albumShelves.single.moreBrowseId, 'MPADUC1');
+      expect(artist.albumShelves.single.moreParams, 'p1');
+    });
+
     test('lee el album con su artista, lista y canciones', () {
       final data = {
         'contents': {
@@ -507,5 +539,46 @@ void main() {
         youtubeMusicSearchParams[YouTubeMusicSearchFilter.albums],
       );
     });
+  });
+
+  test('pide todas las paginas de sencillos sin repetir', () async {
+    final bodies = <Map<String, Object?>>[];
+    final repository = YouTubeMusicCatalogRepository(
+      client: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        bodies.add(body);
+        final first = body['continuation'] == null;
+        return http.Response(
+          jsonEncode({
+            'gridRenderer': {
+              'items': first
+                  ? [_card('A', '2020', 'MPREb_1'), _card('B', '', 'MPREb_2')]
+                  : [_card('B', '', 'MPREb_2'), _card('C', '', 'MPREb_3')],
+              if (first)
+                'continuations': [
+                  {
+                    'nextContinuationData': {'continuation': 'page2'},
+                  },
+                ],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+
+    final albums = await repository.fetchShelfAlbums(
+      const YouTubeMusicAlbumShelf(
+        title: 'Singles',
+        albums: [],
+        moreBrowseId: 'MPADUC1',
+        moreParams: 'p1',
+      ),
+    );
+
+    expect(albums.map((album) => album.title), ['A', 'B', 'C']);
+    expect(bodies.first['params'], 'p1');
+    expect(bodies, hasLength(2));
   });
 }

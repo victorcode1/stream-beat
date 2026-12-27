@@ -1,3 +1,4 @@
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -35,7 +36,7 @@ class ModernPlayerArtwork extends StatelessWidget {
     final content = ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: thumbnailUrl != null && thumbnailUrl!.isNotEmpty
-          ? Image.network(
+          ? ArtworkImage(
               thumbnailUrl!,
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) {

@@ -1,3 +1,4 @@
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
@@ -74,143 +75,233 @@ class HomeSuggestions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final asyncSuggestions = ref.watch(homeSuggestionsProvider);
+    final suggestions = ref.watch(homeSuggestionsProvider);
+    final result = suggestions.value;
     final history = ref
         .watch(playbackHistoryControllerProvider)
         .take(10)
         .toList();
     final viewCtr = ref.read(homeViewProvider.notifier);
 
-    return asyncSuggestions.when(
-      data: (result) {
-        if (result.suggestions.isEmpty) {
-          return _EmptyState(
-            onRetry: () => ref.read(homeSuggestionsProvider.notifier).refresh(),
-          );
-        }
+    Future<void> refresh() => _refresh(context, ref);
 
-        // Al tocar una sugerencia del home encolamos toda la lista centrada en
-        // la cancion tocada. Esto arranca el prefetch rodante en segundo plano
-        // de las siguientes pistas (ver AutoplayQueueController._pumpPrefetch)
-        // para que el boton "next" pueda avanzar al instante.
-        void playFrom(
-          List<YouTubeSearchSuggestion> items,
-          YouTubeSearchSuggestion suggestion,
-        ) {
-          final index = items.indexWhere(
-            (s) => s.videoId == suggestion.videoId,
-          );
-          final notifier = ref.read(autoplayQueueControllerProvider.notifier);
-          if (ref.read(autoplayEnabledControllerProvider) && index >= 0) {
-            notifier.enqueue(items, index);
-          } else {
-            notifier.clear();
-          }
-          viewCtr.listen(suggestion);
-        }
-
-        void onSuggestionTap(YouTubeSearchSuggestion suggestion) =>
-            playFrom(result.suggestions, suggestion);
-
-        // Una cache guardada antes de separar las secciones solo trae la
-        // lista mezclada: se muestra entera como «Para ti».
-        final forYou = result.forYou.isNotEmpty
-            ? result.forYou
-            : result.chart.isEmpty
-            ? result.suggestions
-            : const <YouTubeSearchSuggestion>[];
-
-        void onCategory(_HomeCategory category) {
-          switch (category.kind) {
-            case _HomeCategoryKind.forYou:
-              ref.read(homeSuggestionsProvider.notifier).refresh();
-            case _HomeCategoryKind.radio:
-              context.go('/radio-map');
-            case _HomeCategoryKind.genre:
-              viewCtr.showListSearch(category.searchQuery);
-          }
-        }
-
-        return _SuggestionsGrid(
-          items: result.suggestions,
-          chart: result.chart,
-          forYou: forYou,
-          countryName: result.countryName,
-          onChartTap: (item) => playFrom(result.chart, item),
-          onForYouTap: (item) => playFrom(forYou, item),
-          history: history,
-          userName: null,
-          onCategory: onCategory,
-          onTap: onSuggestionTap,
-          onHistoryTap: (entry) {
-            if (entry.kind == PlaybackHistoryKind.radio) {
-              openRadioFromHistory(
-                context: context,
-                ref: ref,
-                entry: entry,
-                onNotFound: () => context.go('/radio-map'),
+    // El historial sale del telefono: se ve aunque las sugerencias esten
+    // cargando o hayan fallado. Solo sin nada que mostrar se usa la pantalla
+    // entera para el estado.
+    final items = result?.suggestions ?? const <YouTubeSearchSuggestion>[];
+    Widget? status;
+    if (items.isEmpty) {
+      final fullScreen = history.isEmpty;
+      if (suggestions.hasError) {
+        status = fullScreen
+            ? _ErrorState(onRetry: refresh)
+            : _SuggestionsNotice(
+                message: LocaleKeys.yt_load_error.tr(),
+                onRetry: refresh,
               );
-              return;
-            }
-            final suggestions = history
-                .where((e) => e.kind != PlaybackHistoryKind.radio)
-                .map(
-                  (e) => YouTubeSearchSuggestion(
-                    videoId: e.id,
-                    displayText: e.title,
-                    channelTitle: e.subtitle,
-                    thumbnailUrl: e.thumbnailUrl,
-                  ),
-                )
-                .toList(growable: false);
-            final selectedIndex = suggestions.indexWhere(
-              (s) => s.videoId == entry.id,
-            );
-            if (selectedIndex < 0) return;
-            ref
-                .read(autoplayQueueControllerProvider.notifier)
-                .enqueue(suggestions, selectedIndex);
-            viewCtr.listen(suggestions[selectedIndex]);
-          },
-          onRefresh: () {
-            ref.read(homeSuggestionsProvider.notifier).refresh();
-            ref.invalidate(youtubeMusicHomeProvider);
-          },
+      } else if (result != null) {
+        status = fullScreen
+            ? _EmptyState(onRetry: refresh)
+            : _SuggestionsNotice(
+                message: LocaleKeys.no_suggestions.tr(),
+                onRetry: refresh,
+              );
+      } else {
+        status = const Center(
+          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
         );
-      },
-      error: (error, stack) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.cloud_off_rounded,
-                size: 48,
-                color: colors.onSurfaceVariant,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                LocaleKeys.error.tr(),
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.tonal(
-                onPressed: () =>
-                    ref.read(homeSuggestionsProvider.notifier).refresh(),
-                child: Text(LocaleKeys.retry.tr()),
-              ),
-            ],
-          ),
+      }
+      if (fullScreen) return status;
+    }
+
+    // Al tocar una sugerencia del home encolamos toda la lista centrada en
+    // la cancion tocada. Esto arranca el prefetch rodante en segundo plano
+    // de las siguientes pistas (ver AutoplayQueueController._pumpPrefetch)
+    // para que el boton "next" pueda avanzar al instante.
+    void playFrom(
+      List<YouTubeSearchSuggestion> items,
+      YouTubeSearchSuggestion suggestion,
+    ) {
+      final index = items.indexWhere((s) => s.videoId == suggestion.videoId);
+      final notifier = ref.read(autoplayQueueControllerProvider.notifier);
+      if (ref.read(autoplayEnabledControllerProvider) && index >= 0) {
+        notifier.enqueue(items, index);
+      } else {
+        notifier.clear();
+      }
+      viewCtr.listen(suggestion);
+    }
+
+    // Una cache guardada antes de separar las secciones solo trae la
+    // lista mezclada: se muestra entera como «Para ti».
+    final chart = result?.chart ?? const <YouTubeSearchSuggestion>[];
+    final savedForYou = result?.forYou ?? const <YouTubeSearchSuggestion>[];
+    final forYou = savedForYou.isEmpty && chart.isEmpty ? items : savedForYou;
+
+    void onCategory(_HomeCategory category) {
+      switch (category.kind) {
+        case _HomeCategoryKind.forYou:
+          _refreshSuggestions(context, ref);
+        case _HomeCategoryKind.radio:
+          context.go('/radio-map');
+        case _HomeCategoryKind.genre:
+          viewCtr.showListSearch(category.searchQuery);
+      }
+    }
+
+    void onHistoryTap(PlaybackHistoryEntry entry) {
+      if (entry.kind == PlaybackHistoryKind.radio) {
+        openRadioFromHistory(
+          context: context,
+          ref: ref,
+          entry: entry,
+          onNotFound: () => context.go('/radio-map'),
+        );
+        return;
+      }
+      final suggestions = history
+          .where((e) => e.kind != PlaybackHistoryKind.radio)
+          .map(
+            (e) => YouTubeSearchSuggestion(
+              videoId: e.id,
+              displayText: e.title,
+              channelTitle: e.subtitle,
+              thumbnailUrl: e.thumbnailUrl,
+            ),
+          )
+          .toList(growable: false);
+      final selectedIndex = suggestions.indexWhere(
+        (s) => s.videoId == entry.id,
+      );
+      if (selectedIndex < 0) return;
+      ref
+          .read(autoplayQueueControllerProvider.notifier)
+          .enqueue(suggestions, selectedIndex);
+      viewCtr.listen(suggestions[selectedIndex]);
+    }
+
+    return _SuggestionsGrid(
+      items: items,
+      chart: chart,
+      forYou: forYou,
+      status: status,
+      countryName: result?.countryName,
+      onChartTap: (item) => playFrom(chart, item),
+      onForYouTap: (item) => playFrom(forYou, item),
+      history: history,
+      userName: null,
+      onCategory: onCategory,
+      onTap: (item) => playFrom(items, item),
+      onHistoryTap: onHistoryTap,
+      onRefresh: refresh,
+    );
+  }
+
+  Future<void> _refresh(BuildContext context, WidgetRef ref) {
+    ref.invalidate(youtubeMusicHomeProvider);
+    return _refreshSuggestions(context, ref);
+  }
+
+  /// Si no se pudo renovar, la tanda anterior sigue en pantalla: sin un aviso
+  /// pareceria que el boton no hizo nada.
+  Future<void> _refreshSuggestions(BuildContext context, WidgetRef ref) async {
+    final renewed = await ref.read(homeSuggestionsProvider.notifier).refresh();
+    if (renewed || !context.mounted) return;
+
+    final shown = ref.read(homeSuggestionsProvider).value;
+    if (shown == null || shown.suggestions.isEmpty) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(LocaleKeys.yt_load_error.tr())));
+  }
+}
+
+/// Pantalla de error, para cuando no hay sugerencias ni historial.
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.onRetry});
+
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 48, color: color),
+            const SizedBox(height: 12),
+            Text(
+              LocaleKeys.error.tr(),
+              style: theme.textTheme.bodyLarge?.copyWith(color: color),
+            ),
+            const SizedBox(height: 16),
+            _RetryButton(onRetry: onRetry),
+          ],
         ),
       ),
-      loading: () => const Center(
-        child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-      ),
+    );
+  }
+}
+
+/// Aviso en el hueco de las sugerencias, debajo del historial.
+class _SuggestionsNotice extends StatelessWidget {
+  const _SuggestionsNotice({required this.message, required this.onRetry});
+
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      children: [
+        Icon(Icons.cloud_off_rounded, color: color),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            message,
+            style: theme.textTheme.bodyMedium?.copyWith(color: color),
+          ),
+        ),
+        const SizedBox(width: 12),
+        _RetryButton(onRetry: onRetry),
+      ],
+    );
+  }
+}
+
+/// «Reintentar», desactivado mientras el intento sigue en marcha.
+class _RetryButton extends StatefulWidget {
+  const _RetryButton({required this.onRetry});
+
+  final Future<void> Function() onRetry;
+
+  @override
+  State<_RetryButton> createState() => _RetryButtonState();
+}
+
+class _RetryButtonState extends State<_RetryButton> {
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    try {
+      await widget.onRetry();
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.tonal(
+      onPressed: _retrying ? null : _retry,
+      child: Text(LocaleKeys.retry.tr()),
     );
   }
 }
@@ -291,6 +382,7 @@ class _SuggestionsGrid extends StatelessWidget {
     required this.items,
     required this.chart,
     required this.forYou,
+    required this.status,
     required this.countryName,
     required this.onChartTap,
     required this.onForYouTap,
@@ -305,6 +397,9 @@ class _SuggestionsGrid extends StatelessWidget {
   final List<YouTubeSearchSuggestion> items;
   final List<YouTubeSearchSuggestion> chart;
   final List<YouTubeSearchSuggestion> forYou;
+
+  /// Que se muestra en el hueco de las sugerencias mientras no hay ninguna.
+  final Widget? status;
   final String? countryName;
   final ValueChanged<YouTubeSearchSuggestion> onChartTap;
   final ValueChanged<YouTubeSearchSuggestion> onForYouTap;
@@ -317,10 +412,10 @@ class _SuggestionsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) return const SizedBox.shrink();
     if (useFlowDesktopShell(context)) {
       return _WebSuggestionsGrid(
         items: items,
+        status: status,
         history: history,
         userName: userName,
         onCategory: onCategory,
@@ -379,7 +474,10 @@ class _SuggestionsGrid extends StatelessWidget {
                 child: Text(LocaleKeys.see_all.tr()),
               ),
             ),
+            // Las claves conservan el desplazamiento de cada fila cuando
+            // aparece o desaparece otra seccion.
             SliverToBoxAdapter(
+              key: const ValueKey('home-recent'),
               child: HomeCoverRow<PlaybackHistoryEntry>(
                 items: recent,
                 size: 112,
@@ -395,6 +493,11 @@ class _SuggestionsGrid extends StatelessWidget {
             YouTubeMusicHomeShelves(firstIndex: sectionIndex),
           // Novedades y estados de animo del catalogo publico de YouTube Music.
           if (!kIsWeb) YouTubeMusicExploreShelves(firstIndex: sectionIndex + 1),
+          if (status != null)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 0),
+              sliver: SliverToBoxAdapter(child: status),
+            ),
           if (chart.isNotEmpty) ...[
             header(chartTitle),
             SliverToBoxAdapter(
@@ -411,6 +514,7 @@ class _SuggestionsGrid extends StatelessWidget {
               ),
             ),
             SliverToBoxAdapter(
+              key: const ValueKey('home-for-you'),
               child: HomeCoverRow<YouTubeSearchSuggestion>(
                 items: forYou,
                 size: 148,
@@ -440,6 +544,7 @@ class _SuggestionsGrid extends StatelessWidget {
 class _WebSuggestionsGrid extends StatelessWidget {
   const _WebSuggestionsGrid({
     required this.items,
+    required this.status,
     required this.history,
     required this.userName,
     required this.onCategory,
@@ -449,6 +554,7 @@ class _WebSuggestionsGrid extends StatelessWidget {
   });
 
   final List<YouTubeSearchSuggestion> items;
+  final Widget? status;
   final List<PlaybackHistoryEntry> history;
   final String? userName;
   final void Function(_HomeCategory) onCategory;
@@ -465,7 +571,7 @@ class _WebSuggestionsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final featured = items.first;
+    final featured = items.firstOrNull;
     final madeForYou = items.skip(1).take(10).toList(growable: false);
 
     return RefreshIndicator(
@@ -499,14 +605,16 @@ class _WebSuggestionsGrid extends StatelessWidget {
                   child: _CategoryChips(onCategory: onCategory),
                 ),
               ),
-              // Hero destacado a todo el ancho
+              // Hero destacado a todo el ancho; el estado ocupa su mismo sitio
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(40, 26, 40, 0),
                 sliver: SliverToBoxAdapter(
-                  child: _WebHero(
-                    suggestion: featured,
-                    onTap: () => onTap(featured),
-                  ),
+                  child: featured == null
+                      ? SizedBox(height: _WebHero.minHeight, child: status)
+                      : _WebHero(
+                          suggestion: featured,
+                          onTap: () => onTap(featured),
+                        ),
                 ),
               ),
               // Hecho para ti
@@ -654,6 +762,10 @@ class _WebSectionHeader extends StatelessWidget {
 class _WebHero extends StatelessWidget {
   const _WebHero({required this.suggestion, required this.onTap});
 
+  static const double _padding = 28;
+  static const double _minContentHeight = 196;
+  static const double minHeight = _minContentHeight + 2 * _padding;
+
   final YouTubeSearchSuggestion suggestion;
   final VoidCallback onTap;
 
@@ -675,7 +787,7 @@ class _WebHero extends StatelessWidget {
           children: [
             Positioned.fill(
               child: image.isNotEmpty
-                  ? Image.network(
+                  ? ArtworkImage(
                       image,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) =>
@@ -713,9 +825,9 @@ class _WebHero extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(28),
+              padding: const EdgeInsets.all(_padding),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 196),
+                constraints: const BoxConstraints(minHeight: _minContentHeight),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
@@ -833,7 +945,7 @@ class _WebArtCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               child: imageUrl.isEmpty
                   ? placeholder()
-                  : Image.network(
+                  : ArtworkImage(
                       imageUrl,
                       fit: BoxFit.cover,
                       width: double.infinity,
@@ -894,7 +1006,7 @@ class _GradientPlaceholder extends StatelessWidget {
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.onRetry});
 
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -918,10 +1030,7 @@ class _EmptyState extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            FilledButton.tonal(
-              onPressed: onRetry,
-              child: Text(LocaleKeys.retry.tr()),
-            ),
+            _RetryButton(onRetry: onRetry),
           ],
         ),
       ),

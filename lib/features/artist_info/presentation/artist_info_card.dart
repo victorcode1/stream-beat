@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/artist_info/data/wikidata_artist_repository.dart';
 import 'package:flutter/material.dart';
@@ -87,7 +88,7 @@ class _ArtistInfoBody extends StatelessWidget {
               children: [
                 if (photo != null) ...[
                   ClipOval(
-                    child: Image.network(
+                    child: ArtworkImage(
                       photo.thumbnailUrl,
                       width: 52,
                       height: 52,

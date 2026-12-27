@@ -111,8 +111,15 @@ class StorageManagerContent extends ConsumerWidget {
         ),
         const Divider(height: 1),
         _StorageUsageRow(
+          icon: Icons.history_rounded,
+          title: LocaleKeys.recent_audio.tr(),
+          detail: '${data.recentCount} · ${_formatBytes(data.recentBytes)}',
+          onClear: data.recentBytes == 0 ? null : controller.clearRecent,
+        ),
+        const Divider(height: 1),
+        _StorageUsageRow(
           icon: Icons.cached_rounded,
-          title: LocaleKeys.autoplay_cache.tr(),
+          title: LocaleKeys.app_cache.tr(),
           detail: _formatBytes(data.cacheBytes),
           onClear: data.cacheBytes == 0 ? null : controller.clearCache,
         ),

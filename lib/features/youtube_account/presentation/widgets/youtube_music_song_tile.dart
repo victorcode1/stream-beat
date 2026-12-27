@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flow_music/core/audio/now_playing_provider.dart';
+import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/song/presentation/controllers/artist_playback_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
@@ -12,7 +13,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// Cancion de una lista de YouTube Music (album, artista, historial…).
 ///
 /// Tocarla deja la lista entera como cola cerrada y abre la vista de la
-/// cancion; la que ya suena se pausa o reanuda.
+/// cancion; la que ya suena sigue por donde iba. El boton redondo de la
+/// activa la pausa o reanuda sin abrirla.
 class YouTubeMusicSongTile extends ConsumerWidget {
   const YouTubeMusicSongTile({
     super.key,
@@ -21,6 +23,7 @@ class YouTubeMusicSongTile extends ConsumerWidget {
     this.onLongPress,
     this.onOpened,
     this.playInPlace = false,
+    this.continuation,
   });
 
   final List<YouTubeSearchSuggestion> songs;
@@ -34,6 +37,9 @@ class YouTubeMusicSongTile extends ConsumerWidget {
   /// encima de esa vista.
   final bool playInPlace;
 
+  /// Canciones que siguen a [songs] en la cola y aun no se ven aqui.
+  final CollectionContinuation? continuation;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final song = songs[index];
@@ -44,21 +50,32 @@ class YouTubeMusicSongTile extends ConsumerWidget {
     );
     final isPlaying =
         isCurrent && (ref.watch(nowPlayingIsPlayingProvider).value ?? false);
+    final playback = ref.read(artistPlaybackControllerProvider);
+
+    void play() {
+      unawaited(
+        playback.play(
+          songs,
+          index,
+          isPlaying: isPlaying,
+          continuation: continuation,
+        ),
+      );
+      if (!isCurrent) onOpened?.call();
+    }
+
+    void open() {
+      playback.queue(songs, index, continuation: continuation);
+      unawaited(openSongView(context, song));
+    }
+
     return ArtistSongTile(
       song: song,
       isCurrent: isCurrent,
       isPlaying: isPlaying,
       onLongPress: onLongPress,
-      onTap: () {
-        final playback = ref.read(artistPlaybackControllerProvider);
-        if (isCurrent || playInPlace) {
-          unawaited(playback.play(songs, index, isPlaying: isPlaying));
-          if (!isCurrent) onOpened?.call();
-          return;
-        }
-        playback.queue(songs, index);
-        unawaited(openSongView(context, song));
-      },
+      onTap: playInPlace ? play : open,
+      onPlayPressed: playInPlace || isCurrent ? play : open,
     );
   }
 }
@@ -69,10 +86,12 @@ class YouTubeMusicSongSliver extends StatelessWidget {
     super.key,
     required this.songs,
     this.padding = const EdgeInsets.symmetric(horizontal: 16),
+    this.continuation,
   });
 
   final List<YouTubeSearchSuggestion> songs;
   final EdgeInsets padding;
+  final CollectionContinuation? continuation;
 
   @override
   Widget build(BuildContext context) {
@@ -81,8 +100,11 @@ class YouTubeMusicSongSliver extends StatelessWidget {
       sliver: SliverList.separated(
         itemCount: songs.length,
         separatorBuilder: (_, _) => const SizedBox(height: 12),
-        itemBuilder: (context, index) =>
-            YouTubeMusicSongTile(songs: songs, index: index),
+        itemBuilder: (context, index) => YouTubeMusicSongTile(
+          songs: songs,
+          index: index,
+          continuation: continuation,
+        ),
       ),
     );
   }

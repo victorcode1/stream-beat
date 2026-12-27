@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flow_music/core/connectivity/request_timeouts.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/search/data/repositories/piped_video_duration.dart';
 import 'package:flow_music/features/search/data/repositories/youtube_music_search_parser.dart';
@@ -51,10 +52,14 @@ const _youtubeOrigin = 'https://www.youtube.com';
 /// Con [session] (cuenta conectada) las dos busquedas van con la sesion, asi
 /// YouTube ordena los resultados segun los gustos de la cuenta; si una falla
 /// con sesion se repite sin ella.
+///
+/// Si una de las dos busquedas falla devuelve lo que haya de la otra y avisa
+/// con [onPartial].
 Future<List<YouTubeSearchSuggestion>> searchSongsAndVideos(
   String query, {
   required bool includeMusic,
   YouTubeSessionHeaders? session,
+  void Function()? onPartial,
 }) async {
   final trimmedQuery = query.trim();
   if (trimmedQuery.isEmpty) return const [];
@@ -65,12 +70,14 @@ Future<List<YouTubeSearchSuggestion>> searchSongsAndVideos(
       _guardSearch(
         'YouTube Music',
         () => _fetchMusicSongs(trimmedQuery, session),
+        onPartial,
       )
     else
       Future.value(const <YouTubeSearchSuggestion>[]),
     _guardSearch(
       'YouTube API',
       () => _fetchYoutubeApiResults(trimmedQuery, session),
+      onPartial,
     ),
   ]);
 
@@ -105,11 +112,13 @@ List<YouTubeSearchSuggestion> mergeSearchResults(
 Future<List<YouTubeSearchSuggestion>> _guardSearch(
   String label,
   Future<List<YouTubeSearchSuggestion>> Function() search,
+  void Function()? onFailed,
 ) async {
   try {
     return await search().timeout(_searchTimeout);
   } catch (error) {
     debugPrint('$label search failed: $error');
+    onFailed?.call();
     return const [];
   }
 }
@@ -189,16 +198,18 @@ Future<Object?> _postInnertubeWith(
   Map<String, Object?> body,
   Map<String, String> sessionHeaders,
 ) async {
-  final response = await http.post(
-    uri,
-    headers: {
-      'content-type': 'application/json',
-      'accept-language': 'es-419,es;q=0.9,en;q=0.8',
-      'user-agent': _userAgent,
-      ...sessionHeaders,
-    },
-    body: jsonEncode(body),
-  );
+  final response = await http
+      .post(
+        uri,
+        headers: {
+          'content-type': 'application/json',
+          'accept-language': 'es-419,es;q=0.9,en;q=0.8',
+          'user-agent': _userAgent,
+          ...sessionHeaders,
+        },
+        body: jsonEncode(body),
+      )
+      .timeout(requestTimeout);
   if (response.statusCode < 200 || response.statusCode >= 300) {
     throw http.ClientException(
       'Unexpected status code: ${response.statusCode}',
@@ -222,13 +233,15 @@ Future<List<YouTubeSearchSuggestion>> fetchYouTubeSearchSuggestions(
     final uri = Uri.https(_youtubeSearchHost, _youtubeSearchPath, {
       'search_query': trimmedQuery,
     });
-    final response = await http.get(
-      uri,
-      headers: const {
-        'accept-language': 'en-US,en;q=0.9',
-        'user-agent': _userAgent,
-      },
-    );
+    final response = await http
+        .get(
+          uri,
+          headers: const {
+            'accept-language': 'en-US,en;q=0.9',
+            'user-agent': _userAgent,
+          },
+        )
+        .timeout(requestTimeout);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw http.ClientException(
@@ -252,7 +265,7 @@ Future<List<YouTubeSearchSuggestion>> _fetchPipedSearchSuggestions(
   String query,
 ) async {
   final uri = pipedSearchUriForQuery(query);
-  final response = await http.get(uri);
+  final response = await http.get(uri).timeout(requestTimeout);
 
   if (response.statusCode < 200 || response.statusCode >= 300) {
     throw http.ClientException(

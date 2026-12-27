@@ -8,9 +8,14 @@ part of 'list_search_result.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
+/// Resultados de [search]. No se retienen al salir: la cache los devuelve al
+/// instante al volver, y asi cada visita los renueva.
 
 @ProviderFor(searchResultData)
 final searchResultDataProvider = SearchResultDataFamily._();
+
+/// Resultados de [search]. No se retienen al salir: la cache los devuelve al
+/// instante al volver, y asi cada visita los renueva.
 
 final class SearchResultDataProvider
     extends
@@ -22,13 +27,15 @@ final class SearchResultDataProvider
     with
         $FutureModifier<List<YouTubeSearchSuggestion>>,
         $FutureProvider<List<YouTubeSearchSuggestion>> {
+  /// Resultados de [search]. No se retienen al salir: la cache los devuelve al
+  /// instante al volver, y asi cada visita los renueva.
   SearchResultDataProvider._({
     required SearchResultDataFamily super.from,
     required String super.argument,
   }) : super(
          retry: null,
          name: r'searchResultDataProvider',
-         isAutoDispose: false,
+         isAutoDispose: true,
          dependencies: null,
          $allTransitiveDependencies: null,
        );
@@ -66,7 +73,10 @@ final class SearchResultDataProvider
   }
 }
 
-String _$searchResultDataHash() => r'7789da9af2c1c52c81852d2e233e9724b6e42a89';
+String _$searchResultDataHash() => r'6b676a2a8aa393d210299f871d77ccec37c53a59';
+
+/// Resultados de [search]. No se retienen al salir: la cache los devuelve al
+/// instante al volver, y asi cada visita los renueva.
 
 final class SearchResultDataFamily extends $Family
     with
@@ -80,8 +90,11 @@ final class SearchResultDataFamily extends $Family
         name: r'searchResultDataProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
-        isAutoDispose: false,
+        isAutoDispose: true,
       );
+
+  /// Resultados de [search]. No se retienen al salir: la cache los devuelve al
+  /// instante al volver, y asi cada visita los renueva.
 
   SearchResultDataProvider call(String search) =>
       SearchResultDataProvider._(argument: search, from: this);

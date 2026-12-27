@@ -1,7 +1,10 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flow_music/core/connectivity/network_change_watcher.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'track_change_transition.dart';
 
@@ -22,9 +25,21 @@ String playerArtworkUrl(String url) {
   );
 }
 
+/// La misma imagen de 1280×720 en WebP, que pesa cerca de la mitad que en JPEG.
+///
+/// Las miniaturas mas pequeñas no sirven a pantalla completa: `sddefault` trae
+/// bandas negras y `mqdefault` solo mide 320×180.
+String? lightPlayerArtworkUrl(String url) {
+  final match = RegExp(
+    r'^https://i\.ytimg\.com/vi/([^/]+)/maxresdefault\.jpg$',
+  ).firstMatch(url);
+  if (match == null) return null;
+  return 'https://i.ytimg.com/vi_webp/${match.group(1)}/maxresdefault.webp';
+}
+
 /// Imagen de la caratula en alta resolucion, con la miniatura original de
-/// respaldo.
-class PlayerArtworkImage extends StatelessWidget {
+/// respaldo. Con datos moviles descarga la version mas ligera.
+class PlayerArtworkImage extends ConsumerWidget {
   const PlayerArtworkImage({
     super.key,
     required this.url,
@@ -37,9 +52,9 @@ class PlayerArtworkImage extends StatelessWidget {
   final int? cacheWidth;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final upgraded = playerArtworkUrl(url);
-    Widget original() => Image.network(
+    Widget original() => ArtworkImage(
       url,
       fit: BoxFit.cover,
       cacheWidth: cacheWidth,
@@ -47,8 +62,11 @@ class PlayerArtworkImage extends StatelessWidget {
       errorBuilder: (_, _, _) => fallback,
     );
     if (upgraded == url) return original();
-    return Image.network(
+    final connectionTypes = ref.watch(connectionTypesProvider);
+    return ArtworkImage(
       upgraded,
+      lightUrl: lightPlayerArtworkUrl(upgraded),
+      preferLight: () => isOnlyMobileData(connectionTypes),
       fit: BoxFit.cover,
       cacheWidth: cacheWidth,
       gaplessPlayback: true,

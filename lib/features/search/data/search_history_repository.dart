@@ -29,6 +29,13 @@ class SearchHistoryRepository {
     return List.unmodifiable(queries);
   }
 
+  /// Si [rawQuery] es una busqueda reciente. False si la caja no esta abierta.
+  bool contains(String rawQuery) {
+    if (!Hive.isBoxOpen(searchHistoryBoxName)) return false;
+    final normalized = normalizeSearchQuery(rawQuery).toLowerCase();
+    return readAll().any((query) => query.toLowerCase() == normalized);
+  }
+
   Future<List<String>> record(
     String rawQuery, {
     int limit = defaultSearchHistoryLimit,

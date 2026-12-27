@@ -12,6 +12,14 @@ final mobileAudioQualityProvider =
       );
     });
 
+/// Presupuesto con datos moviles mientras la red no demuestre ser rapida.
+const _slowNetworkBudget = 64000;
+
+/// Presupuesto tras dos arranques rapidos. La pista normal de 128 kbps declara
+/// su pico, no su media: el m4a de YouTube anuncia entre 130 y 149 kbps y las
+/// variantes HLS de las emisoras suman ademas la envoltura.
+const _fastNetworkBudget = 160000;
+
 /// Uses recent audio startup times on cellular as a playback heuristic.
 class MobileAudioQuality {
   MobileAudioQuality({
@@ -49,7 +57,7 @@ class MobileAudioQuality {
           _now().difference(last) > const Duration(minutes: 3)) {
         recordFailure();
       }
-      return _fastStarts >= 2 ? 128000 : 64000;
+      return _fastStarts >= 2 ? _fastNetworkBudget : _slowNetworkBudget;
     } on Exception {
       recordFailure();
       return null;

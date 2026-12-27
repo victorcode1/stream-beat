@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/utils/adaptive_layout.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
+import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
 import 'package:flow_music/features/home/presentation/widgets/home_mobile_sections.dart';
-import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/search/presentation/pages/list_search.dart';
 import 'package:flow_music/features/song/presentation/controllers/artist_playback_controller.dart';
 import 'package:flow_music/features/song/presentation/widgets/modern_player_hero.dart';
@@ -167,12 +167,12 @@ class _ArtistView extends ConsumerWidget {
                 children: [
                   if (songs.isNotEmpty) ...[
                     FilledButton.icon(
-                      onPressed: () => _play(ref, songs, shuffle: false),
+                      onPressed: () => _play(ref, shuffle: false),
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: Text(LocaleKeys.play.tr()),
                     ),
                     OutlinedButton.icon(
-                      onPressed: () => _play(ref, songs, shuffle: true),
+                      onPressed: () => _play(ref, shuffle: true),
                       icon: const Icon(Icons.shuffle_rounded),
                       label: Text(LocaleKeys.shuffle.tr()),
                     ),
@@ -191,7 +191,10 @@ class _ArtistView extends ConsumerWidget {
           ),
           if (songs.isNotEmpty) ...[
             header(LocaleKeys.yt_artist_top_songs.tr()),
-            YouTubeMusicSongSliver(songs: songs),
+            YouTubeMusicSongSliver(
+              songs: songs,
+              continuation: _discography(ref),
+            ),
           ],
           for (final shelf in artist.albumShelves) ...[
             header(shelf.title),
@@ -225,16 +228,27 @@ class _ArtistView extends ConsumerWidget {
     );
   }
 
-  void _play(
-    WidgetRef ref,
-    List<YouTubeSearchSuggestion> songs, {
-    required bool shuffle,
-  }) {
-    final order = shuffle ? ([...songs]..shuffle()) : songs;
+  /// El resto de canciones del artista, que entra en la cola tras las
+  /// populares.
+  CollectionContinuation _discography(WidgetRef ref) {
+    return CollectionContinuation(
+      id: artist.id,
+      songs: () => ref.read(artistDiscographyProvider).songsAfterTop(artist),
+    );
+  }
+
+  void _play(WidgetRef ref, {required bool shuffle}) {
+    final playback = ref.read(artistPlaybackControllerProvider);
+    final continuation = _discography(ref);
     unawaited(
-      ref
-          .read(artistPlaybackControllerProvider)
-          .play(order, 0, isPlaying: false),
+      shuffle
+          ? playback.playShuffled(artist.topSongs, continuation: continuation)
+          : playback.play(
+              artist.topSongs,
+              0,
+              isPlaying: false,
+              continuation: continuation,
+            ),
     );
   }
 }
@@ -316,6 +330,8 @@ class _FollowButtonState extends ConsumerState<_FollowButton> {
     String channelId,
     bool subscribed,
   ) async {
+    final saved = ref.read(youtubeMusicSavedCatalogProvider);
+    final artistId = widget.artist.id;
     setState(() {
       _busy = true;
       _subscribed = !subscribed;
@@ -326,6 +342,7 @@ class _FollowButtonState extends ConsumerState<_FollowButton> {
       } else {
         await repository.subscribe(channelId);
       }
+      unawaited(saved.setSubscribed(artistId, !subscribed));
       ref.invalidate(youtubeSubscribedArtistsProvider);
     } catch (_) {
       if (!mounted) return;

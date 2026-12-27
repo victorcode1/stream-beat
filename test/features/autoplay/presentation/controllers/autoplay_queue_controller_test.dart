@@ -7,7 +7,137 @@ import 'package:flow_music/features/search/data/models/youtube_search_suggestion
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+const _selectedSong = YouTubeSearchSuggestion(
+  videoId: 'a',
+  displayText: 'Selected',
+  channelTitle: 'Artist',
+  thumbnailUrl: '',
+);
+
+const _mixSong = YouTubeSearchSuggestion(
+  videoId: 'mix',
+  displayText: 'Another',
+  channelTitle: 'Artist',
+  thumbnailUrl: '',
+);
+
 void main() {
+  test('prefetch waits until the selected song has loaded', () async {
+    final resolved = <String>[];
+    final container = ProviderContainer(
+      overrides: [
+        autoplayAudioResolverProvider.overrideWithValue((song) async {
+          resolved.add(song.videoId);
+          return null;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    final queue = container.read(autoplayQueueControllerProvider.notifier);
+    var loaded = false;
+    queue.canPrefetch = (id) => id == 'a' && loaded;
+    YouTubeSearchSuggestion song(String id) => YouTubeSearchSuggestion(
+      videoId: id,
+      displayText: id,
+      channelTitle: '',
+      thumbnailUrl: '',
+    );
+
+    queue.enqueue([song('a'), song('b')], 0, collection: true);
+    await pumpEventQueue();
+    expect(resolved, isEmpty);
+
+    loaded = true;
+    queue.resumePrefetch();
+    await pumpEventQueue();
+    expect(resolved, ['b']);
+  });
+
+  test('the radio waits until the selected song has loaded', () async {
+    final mixes = <String>[];
+    final container = ProviderContainer(
+      overrides: [
+        autoplayMixLoaderProvider.overrideWithValue((song) async {
+          mixes.add(song.videoId);
+          return const MixPlaylistPage(
+            playlistId: 'RDa',
+            tracks: [_mixSong],
+            nextPageToken: null,
+          );
+        }),
+        autoplayRelatedLoaderProvider.overrideWithValue((_) async => const []),
+        autoplaySuggestionLoaderProvider.overrideWithValue(
+          (_) async => const [],
+        ),
+        autoplayAudioResolverProvider.overrideWithValue((_) async => null),
+      ],
+    );
+    addTearDown(container.dispose);
+    final queue = container.read(autoplayQueueControllerProvider.notifier);
+    var loaded = false;
+    queue.canPrefetch = (_) => loaded;
+
+    queue.enqueue(const [_selectedSong], 0);
+    queue.resumePrefetch();
+    await pumpEventQueue();
+    expect(mixes, isEmpty);
+
+    loaded = true;
+    queue.resumePrefetch();
+    await pumpEventQueue();
+    expect(mixes.first, 'a');
+    expect(
+      container.read(autoplayQueueControllerProvider).upcoming.first.videoId,
+      'mix',
+    );
+  });
+
+  test('a network change discards links from the old network', () async {
+    final requests = <Completer<ResolvedAudio?>>[];
+    final container = ProviderContainer(
+      overrides: [
+        autoplayAudioResolverProvider.overrideWithValue((_) {
+          requests.add(Completer());
+          return requests.last.future;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    final queue = container.read(autoplayQueueControllerProvider.notifier);
+    YouTubeSearchSuggestion song(String id) => YouTubeSearchSuggestion(
+      videoId: id,
+      displayText: id,
+      channelTitle: '',
+      thumbnailUrl: '',
+    );
+    Future<void> answer(int request, String url) {
+      requests[request].complete(
+        ResolvedAudio(suggestion: song('b'), audioUrl: url),
+      );
+      return pumpEventQueue();
+    }
+
+    String? link() =>
+        container.read(autoplayQueueControllerProvider).resolved['b']?.audioUrl;
+
+    queue.enqueue([song('a'), song('b')], 0, collection: true);
+    await answer(0, 'https://wifi.test');
+    expect(link(), 'https://wifi.test');
+
+    queue
+      ..forgetNetworkLinks()
+      ..resumePrefetch();
+    expect(link(), isNull);
+
+    // Otro cambio con el pedido en camino: su respuesta ya no sirve.
+    queue.forgetNetworkLinks();
+    await answer(1, 'https://old.test');
+    expect(link(), isNull);
+
+    await answer(2, 'https://mobile.test');
+    expect(link(), 'https://mobile.test');
+  });
+
   test(
     'a pending next from an old session cannot skip the new selection',
     () async {

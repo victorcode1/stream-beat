@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
+import 'package:flow_music/core/connectivity/network_change_watcher.dart';
 import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
 import 'package:flow_music/features/favorites/presentation/controllers/favorite_playback_controller.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
@@ -16,6 +19,9 @@ class _StaleHandler implements FlowAudioHandler {
   Future<void> Function() onStop = () async {};
 
   @override
+  final mediaItem = BaseAudioHandler().mediaItem;
+
+  @override
   Future<void> play() async => resumed++;
 
   @override
@@ -26,6 +32,16 @@ class _StaleHandler implements FlowAudioHandler {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Anota las canciones que pasan a video, sin abrirlas.
+class _VideoSpy extends SongController {
+  _VideoSpy({required super.ref});
+
+  final videos = <String>[];
+
+  @override
+  Future<void> playVideo({required String id}) async => videos.add(id);
 }
 
 class _FakeQueue extends AutoplayQueueController {
@@ -108,6 +124,31 @@ void main() {
     stopped.completeError(StateError('no audio'));
     await loading;
   });
+
+  for (final (network, usesVideo) in [
+    (ConnectivityResult.mobile, false),
+    (ConnectivityResult.wifi, true),
+  ]) {
+    test('failed audio on ${network.name}: video $usesVideo', () async {
+      const id = 'dQw4w9WgXcQ';
+      final container = ProviderContainer(
+        overrides: [
+          autoplayQueueControllerProvider.overrideWith(_FakeQueue.new),
+          connectionTypesProvider.overrideWithValue(() async => [network]),
+          songController.overrideWith((ref) => _VideoSpy(ref: ref)),
+        ],
+      );
+      addTearDown(container.dispose);
+      final spy = container.read(songController) as _VideoSpy;
+      spy.preloadMetadata(videoId: id, title: 'Song');
+      handler.mediaItem.add(const MediaItem(id: id, title: 'Song'));
+
+      await spy.playAsVideoAfterAudioFailure(StateError('stalled'));
+
+      expect(spy.videos, usesVideo ? [id] : isEmpty);
+      expect(spy.playbackFailed, !usesVideo);
+    });
+  }
 
   test('choosing another song clears the previous failure', () async {
     await controller.playAudio(id: 'song');

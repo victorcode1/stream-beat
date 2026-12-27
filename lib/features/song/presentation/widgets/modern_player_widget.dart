@@ -214,6 +214,8 @@ class _ModernPlayerWidgetState extends State<ModernPlayerWidget> {
           effectiveDuration: playerState.effectiveDuration,
           position: playerState.position,
           isPlaying: playerState.isPlaying,
+          isLoading: widget.isLoading,
+          playbackFailed: widget.onRetryPlayback != null,
           isMuted: playerState.isMuted,
           volume: playerState.volume,
           onTogglePlayPause:

@@ -30,16 +30,7 @@ void main() async {
   await detectTvDevice();
   await initializeDateFormatting();
   await Hive.initFlutter();
-  await Hive.openBox(settingsBoxName);
-  await Hive.openBox(favoritesBoxName);
-  await Hive.openBox(playlistsBoxName);
-  await Hive.openBox(playbackHistoryBoxName);
-  await Hive.openBox(homeSuggestionsCacheBoxName);
-  await Hive.openBox(radioFavoritesBoxName);
-  await Hive.openBox(radioPlaylistsBoxName);
-  await Hive.openBox(searchHistoryBoxName);
-  await Hive.openBox(youtubeLibraryBoxName);
-  await Hive.openBox(recognizedSongsBoxName);
+  await _openBoxes();
   await initFlowAudioHandler();
   // The autoplay cache is per-session. If a previous run left files behind
   // (e.g. crash before the detach lifecycle fired), drop them now so storage
@@ -66,3 +57,23 @@ void main() async {
     ),
   );
 }
+
+/// Cajas con datos del usuario. Si una no abre, el arranque falla: nunca se
+/// recrean, porque eso borraria lo guardado.
+const _userBoxNames = [
+  settingsBoxName,
+  favoritesBoxName,
+  playlistsBoxName,
+  playbackHistoryBoxName,
+  radioFavoritesBoxName,
+  radioPlaylistsBoxName,
+  searchHistoryBoxName,
+  youtubeLibraryBoxName,
+  recognizedSongsBoxName,
+];
+
+/// Cada caja es un archivo aparte: abrirlas a la vez tarda casi la mitad.
+Future<void> _openBoxes() => Future.wait([
+  for (final name in _userBoxNames) Hive.openBox<dynamic>(name),
+  openHomeSuggestionsCache(),
+]);

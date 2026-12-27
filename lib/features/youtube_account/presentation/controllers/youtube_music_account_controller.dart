@@ -1,12 +1,16 @@
+import 'package:flow_music/core/cache/json_cache.dart';
+import 'package:flow_music/core/cache/saved_first.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/search/data/repositories/youtube_suggestions_repository.dart';
 import 'package:flow_music/features/settings/presentation/controllers/theme_mode_controller.dart';
 import 'package:flow_music/features/youtube_account/data/extension/youtube_extension.dart';
+import 'package:flow_music/features/youtube_account/data/youtube_account_cache.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_library_store.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_account_repository.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_catalog_repository.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_cookie.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_library_parser.dart';
+import 'package:flow_music/features/youtube_account/data/youtube_music_saved_catalog.dart';
 import 'package:flow_music/features/youtube_account/data/youtube_music_sync.dart';
 import 'package:flow_music/features/youtube_account/youtube_account_feature.dart';
 import 'package:flutter/foundation.dart';
@@ -223,8 +227,7 @@ class YouTubeMusicAccountController extends Notifier<YouTubeMusicCookie?> {
     final cookie = YouTubeMusicCookie.tryParse(raw);
     if (cookie == null) return false;
     await YouTubeMusicAccountRepository(cookie).fetchPlaylists();
-    await _box.put(_cookieKey, cookie.header);
-    state = cookie;
+    await _changeSession(cookie, () => _box.put(_cookieKey, cookie.header));
     return true;
   }
 
@@ -233,25 +236,46 @@ class YouTubeMusicAccountController extends Notifier<YouTubeMusicCookie?> {
   Future<void> connectExtension() async {
     const session = YouTubeMusicCookie.extensionSession;
     await YouTubeMusicAccountRepository(session).fetchPlaylists();
-    await _box.put(_extensionKey, true);
-    state = session;
+    await _changeSession(session, () => _box.put(_extensionKey, true));
   }
 
   /// Cierra la sesion y borra la copia local de la cuenta: otra cuenta no
   /// debe ver las listas de esta.
   Future<void> disconnect() async {
-    await _box.deleteAll([_cookieKey, _extensionKey]);
-    await ref.read(youtubeLibraryProvider.notifier).clear();
-    state = null;
+    await _changeSession(null, () async {
+      await _box.deleteAll([_cookieKey, _extensionKey]);
+      await ref.read(youtubeLibraryProvider.notifier).clear();
+    });
+  }
+
+  /// Cambia de sesion sin dejar nada de la anterior en la cache.
+  Future<void> _changeSession(
+    YouTubeMusicCookie? session,
+    Future<void> Function() persist,
+  ) async {
+    final cache = ref.read(jsonCacheProvider);
+    // Antes, por si la app se cierra a mitad del cambio.
+    await cache.removeTag(youtubeAccountCacheTag);
+    await persist();
+    // Otra vez, junto con el cambio de estado: lo que se haya pedido mientras
+    // tanto con la sesion anterior ya no podra guardarse.
+    final forgotten = cache.removeTag(youtubeAccountCacheTag);
+    state = session;
+    await forgotten;
   }
 }
 
-/// Filas del Inicio de la cuenta; vacio sin cuenta. Si falla (sesion vencida,
-/// sin red) el Inicio sigue con sus secciones propias.
+/// Filas del Inicio de la cuenta; vacio sin cuenta. Primero salen las
+/// guardadas y se renuevan detras. Si falla (sesion vencida, sin red) el
+/// Inicio sigue con lo guardado o solo con sus secciones propias.
 final youtubeMusicHomeProvider = FutureProvider<List<YouTubeMusicHomeShelf>>((
   ref,
-) async {
+) {
   final repository = ref.watch(youtubeMusicAccountRepositoryProvider);
   if (repository == null) return const [];
-  return repository.fetchHome();
+  final saved = YouTubeMusicSavedCatalog(
+    ref.watch(jsonCacheProvider),
+    isSignedIn: true,
+  );
+  return ref.savedFirst(saved.home(repository.fetchHome));
 });

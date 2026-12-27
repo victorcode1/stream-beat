@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/core/theme/custom_theme.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/favorites/data/favorite_song.dart';
@@ -99,7 +100,7 @@ class FavoriteSongTile extends StatelessWidget {
                         if (favorite.thumbnailUrl.isEmpty)
                           _FavoriteSongPlaceholder(colors: colors)
                         else
-                          Image.network(
+                          ArtworkImage(
                             favorite.thumbnailUrl,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) {

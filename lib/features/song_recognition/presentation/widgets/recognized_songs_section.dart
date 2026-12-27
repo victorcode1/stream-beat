@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/library/presentation/widgets/library_empty_card.dart';
 import 'package:flow_music/features/library/presentation/widgets/library_section_header.dart';
@@ -265,7 +266,7 @@ class _Cover extends StatelessWidget {
         dimension: 56,
         child: url.isEmpty
             ? placeholder
-            : Image.network(
+            : ArtworkImage(
                 url,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => placeholder,

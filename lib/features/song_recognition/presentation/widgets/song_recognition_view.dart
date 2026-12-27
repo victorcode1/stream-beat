@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/features/artist_info/presentation/artist_info_card.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
@@ -489,7 +490,7 @@ class _Artwork extends StatelessWidget {
         dimension: 88,
         child: url.isEmpty
             ? placeholder
-            : Image.network(
+            : ArtworkImage(
                 url,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => placeholder,

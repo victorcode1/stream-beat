@@ -1,4 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/favorites/data/favorite_song.dart';
@@ -264,7 +265,7 @@ class _RowArtwork extends StatelessWidget {
     if (url.isEmpty) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.network(
+      child: ArtworkImage(
         url,
         width: size,
         height: size,

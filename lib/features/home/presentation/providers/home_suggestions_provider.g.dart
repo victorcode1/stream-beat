@@ -14,7 +14,8 @@ part of 'home_suggestions_provider.dart';
 /// Al abrir la app se pinta lo ultimo que quedo guardado en disco, para no
 /// dejar al usuario mirando el loading. Si esa tanda ya paso su hora
 /// ([homeSuggestionsCacheTtl]) se renueva en segundo plano y la pantalla se
-/// actualiza sola cuando llega la nueva.
+/// actualiza sola cuando llega la nueva. Si no llega, se queda la guardada: solo
+/// hay error cuando no hay nada que mostrar. Al volver la red se reintenta.
 ///
 /// `keepAlive: true` para que la lista no se pida cada vez que el usuario
 /// vuelva al estado `Suggested` despues de buscar o reproducir.
@@ -28,7 +29,8 @@ final homeSuggestionsProvider = HomeSuggestionsProvider._();
 /// Al abrir la app se pinta lo ultimo que quedo guardado en disco, para no
 /// dejar al usuario mirando el loading. Si esa tanda ya paso su hora
 /// ([homeSuggestionsCacheTtl]) se renueva en segundo plano y la pantalla se
-/// actualiza sola cuando llega la nueva.
+/// actualiza sola cuando llega la nueva. Si no llega, se queda la guardada: solo
+/// hay error cuando no hay nada que mostrar. Al volver la red se reintenta.
 ///
 /// `keepAlive: true` para que la lista no se pida cada vez que el usuario
 /// vuelva al estado `Suggested` despues de buscar o reproducir.
@@ -40,7 +42,8 @@ final class HomeSuggestionsProvider
   /// Al abrir la app se pinta lo ultimo que quedo guardado en disco, para no
   /// dejar al usuario mirando el loading. Si esa tanda ya paso su hora
   /// ([homeSuggestionsCacheTtl]) se renueva en segundo plano y la pantalla se
-  /// actualiza sola cuando llega la nueva.
+  /// actualiza sola cuando llega la nueva. Si no llega, se queda la guardada: solo
+  /// hay error cuando no hay nada que mostrar. Al volver la red se reintenta.
   ///
   /// `keepAlive: true` para que la lista no se pida cada vez que el usuario
   /// vuelva al estado `Suggested` despues de buscar o reproducir.
@@ -63,7 +66,7 @@ final class HomeSuggestionsProvider
   HomeSuggestions create() => HomeSuggestions();
 }
 
-String _$homeSuggestionsHash() => r'8c598959abe93b463fb3ca244248da0bce3aa30d';
+String _$homeSuggestionsHash() => r'd6df181fdba3011ed0aa3d3b179087b0a6d4123c';
 
 /// Carga la lista de sugerencias iniciales para mostrar en `home` cuando no
 /// hay query ni reproduccion activa.
@@ -71,7 +74,8 @@ String _$homeSuggestionsHash() => r'8c598959abe93b463fb3ca244248da0bce3aa30d';
 /// Al abrir la app se pinta lo ultimo que quedo guardado en disco, para no
 /// dejar al usuario mirando el loading. Si esa tanda ya paso su hora
 /// ([homeSuggestionsCacheTtl]) se renueva en segundo plano y la pantalla se
-/// actualiza sola cuando llega la nueva.
+/// actualiza sola cuando llega la nueva. Si no llega, se queda la guardada: solo
+/// hay error cuando no hay nada que mostrar. Al volver la red se reintenta.
 ///
 /// `keepAlive: true` para que la lista no se pida cada vez que el usuario
 /// vuelva al estado `Suggested` despues de buscar o reproducir.

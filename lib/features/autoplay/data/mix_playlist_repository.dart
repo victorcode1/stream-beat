@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flow_music/core/connectivity/request_timeouts.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/search/data/repositories/piped_video_duration.dart';
 import 'package:flutter/foundation.dart';
@@ -77,7 +78,7 @@ Future<MixPlaylistPage> fetchMixPlaylistPage({
 
 Future<MixPlaylistPage> _fetchMix(Uri uri, {required String playlistId}) async {
   try {
-    final response = await http.get(uri);
+    final response = await http.get(uri).timeout(requestTimeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       debugPrint(
         'Mix playlist $playlistId failed: HTTP ${response.statusCode}',

@@ -9,7 +9,16 @@ class TestPlayer extends ja.AudioPlayer {
   Completer<void>? volumeGate;
   final loaded = <String>[];
   final loadedUrls = <String>[];
+  Map<String, String>? loadedHeaders;
   final positions = StreamController<Duration>.broadcast();
+  Duration buffered = Duration.zero;
+  final errors = StreamController<ja.PlayerException>.broadcast();
+
+  @override
+  Stream<ja.PlayerException> get errorStream => errors.stream;
+
+  @override
+  Duration get bufferedPosition => buffered;
 
   @override
   Duration? get duration => const Duration(seconds: 10);
@@ -29,7 +38,10 @@ class TestPlayer extends ja.AudioPlayer {
   }) async {
     final source = sources.single as ja.IndexedAudioSource;
     loaded.add(source.tag.id as String);
-    if (source is ja.UriAudioSource) loadedUrls.add(source.uri.toString());
+    if (source is ja.UriAudioSource) {
+      loadedUrls.add(source.uri.toString());
+      loadedHeaders = source.headers;
+    }
     return duration;
   }
 
@@ -116,6 +128,66 @@ class QueueTestPlayer extends TestPlayer {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('asks YouTube for a range so it does not throttle the song', () async {
+    final player = TestPlayer();
+    final handler = FlowAudioHandler(audioPlayer: player);
+    addTearDown(handler.dispose);
+
+    Future<Map<String, String>?> headersFor(String url) async {
+      await handler.playUrl(
+        url: url,
+        id: url,
+        title: 'Song',
+        artist: 'Artist',
+        requestHeaders: const {'accept': '*/*'},
+      );
+      return player.loadedHeaders;
+    }
+
+    expect(await headersFor('https://rr1.googlevideo.com/videoplayback'), {
+      'accept': '*/*',
+      'Range': 'bytes=0-',
+    });
+    expect(await headersFor('https://radio.test/live'), {'accept': '*/*'});
+  });
+
+  test('a song counts as listened only for what really sounded', () async {
+    final player = QueueTestPlayer();
+    final handler = FlowAudioHandler(audioPlayer: player);
+    addTearDown(handler.dispose);
+    final listened = <String>[];
+    handler.onListened = listened.add;
+
+    Future<void> hear(int from, int to) async {
+      for (var second = from; second <= to; second++) {
+        player.positions.add(Duration(seconds: second));
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    Future<void> play(String id, Duration duration) => handler.playUrl(
+      url: 'https://audio.test/$id',
+      id: id,
+      title: 'Song',
+      artist: 'Artist',
+      canonicalDuration: duration,
+    );
+
+    await play('long', const Duration(minutes: 3));
+    await hear(0, 10);
+    await hear(120, 139);
+    expect(listened, isEmpty);
+    await hear(140, 160);
+    expect(listened, ['long']);
+
+    await play('short', const Duration(seconds: 20));
+    await hear(0, 9);
+    expect(listened, ['long']);
+    await hear(10, 12);
+    expect(listened, ['long', 'short']);
+  });
+
   test(
     'an old load cannot replace the last selection after delayed volume setup',
     () async {
@@ -325,6 +397,162 @@ void main() {
       );
       await handler.dispose();
       await player.positions.close();
+    });
+
+    test('shows loading while a failed load waits for its retry', () async {
+      final player = TestPlayer();
+      final handler = FlowAudioHandler(
+        audioPlayer: player,
+        stallTimeout: const Duration(milliseconds: 20),
+        stallCheckInterval: const Duration(milliseconds: 5),
+      );
+      addTearDown(player.positions.close);
+      addTearDown(handler.dispose);
+      handler.setSmoothTransitions(false);
+      final link = Completer<QueuedTrack?>();
+      handler.refreshStalledTrack = (_) => link.future;
+      await handler.playUrl(
+        url: 'https://example.com/a.mp3',
+        id: 'a',
+        title: 'A',
+        artist: '',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      final states = handler.playbackState;
+      expect(states.value.processingState, AudioProcessingState.loading);
+
+      await handler.stop();
+      expect(states.value.processingState, AudioProcessingState.idle);
+      link.complete(null);
+    });
+
+    group('on a weak network', () {
+      late TestPlayer player;
+      late FlowAudioHandler handler;
+      late int attempts;
+
+      Future<void> start() async {
+        player = TestPlayer();
+        handler = FlowAudioHandler(
+          audioPlayer: player,
+          stallTimeout: const Duration(milliseconds: 100),
+          stallCheckInterval: const Duration(milliseconds: 10),
+        );
+        addTearDown(player.positions.close);
+        addTearDown(handler.dispose);
+        handler.setSmoothTransitions(false);
+        attempts = 0;
+        handler.refreshStalledTrack = (id) async => fresh(id, ++attempts);
+      }
+
+      Future<void> play() => handler.playUrl(
+        url: 'https://example.com/a.mp3',
+        id: 'a',
+        title: 'A',
+        artist: '',
+      );
+      Future<void> wait(int ms) =>
+          Future<void>.delayed(Duration(milliseconds: ms));
+
+      test('a slow download that advances is not restarted', () async {
+        await start();
+        await play();
+        for (var i = 0; i < 8; i++) {
+          player.buffered += const Duration(milliseconds: 100);
+          await wait(40);
+        }
+        expect(attempts, 0);
+
+        // Deja de avanzar: ahora si se reemplaza.
+        await wait(160);
+        expect(attempts, 1);
+      });
+
+      test('a download that crawls forever is eventually replaced', () async {
+        await start();
+        await play();
+        for (var i = 0; i < 20; i++) {
+          player.buffered += const Duration(milliseconds: 1);
+          await wait(40);
+        }
+        expect(attempts, 1);
+      });
+
+      test('a quick failure does not burn every retry at once', () async {
+        await start();
+        await play();
+        // La pista ya sonaba y la conexion rechaza todo.
+        handler.markCurrentStarted();
+        for (var i = 0; i < 5; i++) {
+          player.errors.add(ja.PlayerException(-1, 'refused', 0));
+          await wait(8);
+        }
+        expect(attempts, 1);
+        await wait(130);
+        expect(attempts, 2);
+      });
+
+      test('unplugging the headphones stops a pending song', () async {
+        await start();
+        await play();
+        handler.systemPaused();
+        await handler.handleNetworkChange();
+        await wait(250);
+        expect(attempts, 0);
+      });
+
+      test('a call holds a pending song until it ends', () async {
+        await start();
+        await play();
+        handler.systemInterrupted(true);
+        await handler.handleNetworkChange();
+        await wait(250);
+        expect(attempts, 0);
+
+        handler.systemInterrupted(false);
+        await wait(160);
+        expect(attempts, 1);
+      });
+
+      test('pausing while it waits stops the loading sign', () async {
+        await start();
+        handler.isOffline = () async => true;
+        await play();
+        await wait(150);
+        final state = handler.playbackState;
+        expect(state.value.processingState, AudioProcessingState.loading);
+
+        await handler.pause();
+        expect(state.value.processingState, AudioProcessingState.ready);
+
+        // Al reanudar se pide enseguida.
+        handler.isOffline = () async => false;
+        await handler.play();
+        await wait(20);
+        expect(attempts, 1);
+      });
+
+      test('waits for the network without spending retries', () async {
+        await start();
+        var offline = true;
+        final errors = <Object>[];
+        handler.isOffline = () async => offline;
+        handler.onPlaybackError = (error) async => errors.add(error);
+        await play();
+        await wait(600);
+        expect(attempts, 0);
+        expect(errors, isEmpty);
+        expect(
+          handler.playbackState.value.processingState,
+          AudioProcessingState.loading,
+        );
+
+        // Al volver la red no espera al siguiente intento.
+        offline = false;
+        await handler.handleNetworkChange();
+        expect(attempts, 1);
+        expect(player.loadedUrls.last, 'https://example.com/a-1.mp3');
+      });
     });
 
     test('a paused track is not treated as stalled', () async {

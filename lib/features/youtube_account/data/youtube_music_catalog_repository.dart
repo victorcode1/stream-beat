@@ -61,6 +61,38 @@ class YouTubeMusicCatalogRepository {
     return _parser.parseAlbum(data, browseId);
   }
 
+  /// Todos los albumes de una fila del artista, tambien los de «Más».
+  Future<List<YouTubeMusicAlbumCard>> fetchShelfAlbums(
+    YouTubeMusicAlbumShelf shelf,
+  ) async {
+    final browseId = shelf.moreBrowseId;
+    if (browseId == null) return shelf.albums;
+    final albums = {for (final album in shelf.albums) album.browseId: album};
+    void addAll(List<YouTubeMusicAlbumCard> page) {
+      for (final album in page) {
+        albums.putIfAbsent(album.browseId, () => album);
+      }
+    }
+
+    var page = _parser.parseAlbumGrid(
+      await _post('browse', {
+        'browseId': browseId,
+        'params': ?shelf.moreParams,
+      }),
+    );
+    addAll(page.items);
+    for (var i = 1; i < _maxPages; i++) {
+      final token = page.continuation;
+      if (token == null) break;
+      page = _parser.parseAlbumGrid(
+        await _post('browse', {'continuation': token}, token),
+      );
+      if (page.items.isEmpty) break;
+      addAll(page.items);
+    }
+    return List.unmodifiable(albums.values);
+  }
+
   Future<List<YouTubeMusicMoodSection>> fetchMoods() async {
     final data = await _post('browse', {
       'browseId': 'FEmusic_moods_and_genres',

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/core/routes/routes.dart';
 import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
 import 'package:flow_music/features/radio/presentation/controllers/radio_queue_controller.dart';
@@ -96,7 +97,10 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     return StreamBuilder<MediaItem?>(
       stream: flowAudioHandler.mediaItem,
       builder: (context, snapshot) {
-        final item = snapshot.data;
+        // Mientras se busca el enlace el reproductor aun tiene la cancion
+        // anterior: se muestra ya la elegida, con su indicador de carga.
+        final pending = _pendingItem(ref.watch(songController));
+        final item = pending ?? snapshot.data;
         if (!_isRealItem(item)) return const SizedBox.shrink();
         return StreamBuilder<PlaybackState>(
           stream: flowAudioHandler.playbackState,
@@ -104,8 +108,9 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
             final playback = stateSnapshot.data;
             final isIdle =
                 playback?.processingState == AudioProcessingState.idle;
-            if (isIdle) return const SizedBox.shrink();
+            if (isIdle && pending == null) return const SizedBox.shrink();
             final isBuffering =
+                pending != null ||
                 playback?.processingState == AudioProcessingState.loading ||
                 playback?.processingState == AudioProcessingState.buffering;
             final autoplayQueue = ref.watch(autoplayQueueControllerProvider);
@@ -167,6 +172,21 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     );
   }
 
+  /// Cancion que se esta preparando y todavia no llega al reproductor.
+  MediaItem? _pendingItem(SongController controller) {
+    final id = controller.currentVideoId;
+    final title = controller.displayTitle;
+    if (!controller.isLoading || id == null || title == null) return null;
+    if (controller.currentMode != PlaybackMode.audio) return null;
+    final artUrl = controller.displayThumbnailUrl;
+    return MediaItem(
+      id: id,
+      title: title,
+      artist: controller.displayAuthor,
+      artUri: artUrl == null ? null : Uri.tryParse(artUrl),
+    );
+  }
+
   bool _isRealItem(MediaItem? item) {
     if (item == null) return false;
     final title = item.title.trim();
@@ -177,7 +197,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     if (_isPlaying) {
       flowAudioHandler.pause();
     } else {
-      flowAudioHandler.play();
+      // Si la cancion fallo, el controlador la vuelve a pedir.
+      ref.read(songController).resumePlayback();
     }
   }
 
@@ -193,14 +214,14 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   }
 
   void _openPlayer() {
-    final id = flowAudioHandler.mediaItem.value?.id;
+    final songId = ref.read(songController).currentVideoId;
+    final id = songId ?? flowAudioHandler.mediaItem.value?.id;
     if (id == null || id.isEmpty) return;
     // When a radio station is playing, the song controller has been cleared
     // and the audio handler's id is the station UUID — opening the song page
     // would render stale state from the previous YouTube track, so we route to
     // the dedicated radio player instead.
-    final hasSong = ref.read(songController).currentVideoId != null;
-    if (!hasSong) {
+    if (songId == null) {
       Navigator.of(
         context,
       ).push(MaterialPageRoute(builder: (_) => const RadioPlayerPage()));
@@ -523,7 +544,7 @@ class _Artwork extends StatelessWidget {
     if (artUri == null) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.network(
+      child: ArtworkImage(
         artUri.toString(),
         width: size,
         height: size,

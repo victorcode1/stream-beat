@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flow_music/core/audio/recent_audio_io.dart';
 import 'package:flutter/foundation.dart';
 
 /// Tamaño de cada pedazo que el proxy pide a YouTube. Los tramos grandes se
@@ -13,17 +14,24 @@ final RemoteAudioProxy remoteAudioProxy = RemoteAudioProxy();
 /// Renueva las conexiones salientes tras volver de segundo plano.
 void refreshRemoteAudioConnections() => remoteAudioProxy.refreshConnections();
 
+/// Bytes de YouTube que ya llegaron para la URL local [url]; 0 si no es del
+/// proxy. Dice si una cancion que aun no suena sigue bajando.
+int remoteAudioBytesReceived(String? url) =>
+    url == null ? 0 : remoteAudioProxy.bytesReceived(url);
+
 Future<String> prepareRemoteAudioUrl({
   required String url,
   Map<String, String> requestHeaders = const {},
   String? mimeType,
   int? contentLength,
+  String? videoId,
 }) {
   return remoteAudioProxy.register(
     url: url,
     requestHeaders: requestHeaders,
     mimeType: mimeType,
     contentLength: contentLength,
+    videoId: videoId,
   );
 }
 
@@ -35,7 +43,26 @@ Future<String> prepareRemoteAudioUrl({
 /// solicita (incluidos rangos), por lo que no descarga la cancion completa
 /// antes de empezar a reproducirla.
 class RemoteAudioProxy {
-  RemoteAudioProxy({int? chunkBytes}) : _chunkBytesOverride = chunkBytes;
+  RemoteAudioProxy({
+    int? chunkBytes,
+    this.responseTimeout = const Duration(seconds: 12),
+    this.idleTimeout = const Duration(seconds: 8),
+    RecentAudioStore? recentAudio,
+  }) : _chunkBytesOverride = chunkBytes,
+       _recentAudio = recentAudio;
+
+  /// Solo para pruebas; null usa la copia compartida de la app.
+  final RecentAudioStore? _recentAudio;
+
+  /// Espera maxima hasta que YouTube empieza a responder.
+  final Duration responseTimeout;
+
+  /// Tiempo sin recibir bytes antes de dar la conexion por muerta. No corre
+  /// mientras AVPlayer tiene la descarga en pausa.
+  final Duration idleTimeout;
+
+  /// Cortes seguidos, sin recibir nada entre ellos, antes de rendirse.
+  static const _maxResumes = 2;
 
   /// Solo para pruebas; null usa [upstreamChunkBytes]. Es anulable para que
   /// un proxy creado antes de una recarga en caliente no quede con null.
@@ -54,10 +81,11 @@ class RemoteAudioProxy {
 
   HttpClient get _upstreamClient => _client ??= HttpClient()
     ..autoUncompress = false
+    ..connectionTimeout = responseTimeout
     ..idleTimeout = const Duration(seconds: 30)
     ..maxConnectionsPerHost = 6;
   int _nextSourceId = 0;
-  static const _maxSources = 4;
+  static const _maxSources = 8;
   final Map<String, _RemoteAudioSource> _sources = {};
 
   Future<String> register({
@@ -65,6 +93,7 @@ class RemoteAudioProxy {
     Map<String, String> requestHeaders = const {},
     String? mimeType,
     int? contentLength,
+    String? videoId,
   }) async {
     final remoteUri = Uri.tryParse(url);
     if (remoteUri == null || !remoteUri.hasScheme) return url;
@@ -76,21 +105,34 @@ class RemoteAudioProxy {
     while (_sources.length >= _maxSources) {
       _sources.remove(_sources.keys.first);
     }
+    final extension = _extensionForMimeType(mimeType);
+    final length =
+        contentLength ?? int.tryParse(remoteUri.queryParameters['clen'] ?? '');
     _sources[token] = _RemoteAudioSource(
       uri: remoteUri,
       requestHeaders: Map.unmodifiable(requestHeaders),
-      contentLength:
-          contentLength ??
-          int.tryParse(remoteUri.queryParameters['clen'] ?? ''),
+      contentLength: length,
+      capture: videoId == null
+          ? null
+          : (_recentAudio ?? recentAudioStore).openCapture(
+              videoId: videoId,
+              uri: remoteUri,
+              contentLength: length,
+              extension: extension,
+            ),
     );
 
-    final extension = _extensionForMimeType(mimeType);
     return Uri(
       scheme: 'http',
       host: InternetAddress.loopbackIPv4.address,
       port: server.port,
       path: '/$token.$extension',
     ).toString();
+  }
+
+  int bytesReceived(String localUrl) {
+    final segments = Uri.tryParse(localUrl)?.pathSegments ?? const [];
+    return _sources[_tokenFromPath(segments)]?.received ?? 0;
   }
 
   /// Deja que las conexiones con googlevideo en curso terminen, pero las
@@ -163,6 +205,11 @@ class RemoteAudioProxy {
       return;
     }
 
+    // La que se usa pasa al final: se descartan antes las que nadie pide.
+    _sources
+      ..remove(token)
+      ..[token!] = source;
+
     final byteRange = _ByteRange.parse(requestedRange);
     final useQueryRange =
         method == 'GET' &&
@@ -233,7 +280,7 @@ class RemoteAudioProxy {
         // reproductor cierra la peticion, se cancela y se libera la conexion.
         await localResponse.addStream(
           responseRange == null || wanted!.end == null
-              ? upstreamResponse
+              ? _countedBody(upstreamResponse, source)
               : _chunkedBody(
                   first: upstreamResponse,
                   firstChunk: firstChunk!,
@@ -266,28 +313,58 @@ class RemoteAudioProxy {
     required HttpRequest localRequest,
     required _RemoteAudioSource source,
   }) async* {
-    yield* first;
-    var chunk = firstChunk;
-    while (true) {
-      final next = wanted.chunkAfter(chunk, chunkBytes);
-      if (next == null) return;
-      final response = await _openUpstream(
-        method: 'GET',
-        uri: _uriWithRange(source.uri, next),
-        localRequest: localRequest,
-        source: source,
-        dropRangeHeaders: true,
-      );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        await response.drain<void>();
-        throw HttpException(
-          'Upstream chunk ${next.start}-${next.end} failed: '
-          '${response.statusCode}',
-        );
+    HttpClientResponse? pending = first;
+    _ByteRange? chunk = firstChunk;
+    var cuts = 0;
+    while (chunk != null) {
+      var next = chunk.start;
+      try {
+        final response =
+            pending ??
+            await _openChunk(chunk, localRequest: localRequest, source: source);
+        pending = null;
+        await for (final bytes in _countedBody(response, source)) {
+          // Lo que se oye queda guardado sin bajarlo otra vez.
+          unawaited(source.capture?.write(next, bytes));
+          next += bytes.length;
+          cuts = 0;
+          yield bytes;
+        }
+        // Una respuesta vacia no avanza: cuenta como corte.
+        if (next == chunk.start) throw const HttpException('Empty chunk');
+      } on _RejectedChunk {
+        rethrow;
+      } on Exception catch (error) {
+        // Con datos moviles la conexion se corta a menudo: se sigue desde el
+        // ultimo byte entregado, sin que AVPlayer se entere.
+        if (++cuts > _maxResumes) rethrow;
+        debugPrint('Remote audio proxy resuming at $next: $error');
+        pending = null;
       }
-      yield* response;
-      chunk = next;
+      chunk = wanted.chunkAfter(_ByteRange(chunk.start, next - 1), chunkBytes);
     }
+  }
+
+  Future<HttpClientResponse> _openChunk(
+    _ByteRange chunk, {
+    required HttpRequest localRequest,
+    required _RemoteAudioSource source,
+  }) async {
+    final response = await _openUpstream(
+      method: 'GET',
+      uri: _uriWithRange(source.uri, chunk),
+      localRequest: localRequest,
+      source: source,
+      dropRangeHeaders: true,
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return response;
+    }
+    await response.drain<void>().timeout(idleTimeout);
+    throw _RejectedChunk(
+      'Upstream chunk ${chunk.start}-${chunk.end} failed: '
+      '${response.statusCode}',
+    );
   }
 
   Future<HttpClientResponse> _openUpstream({
@@ -319,7 +396,24 @@ class RemoteAudioProxy {
       upstreamRequest.headers.set(HttpHeaders.hostHeader, upstreamHost);
     }
     upstreamRequest.maxRedirects = 20;
-    return upstreamRequest.close();
+    return upstreamRequest.close().timeout(
+      responseTimeout,
+      onTimeout: () {
+        upstreamRequest.abort();
+        throw TimeoutException('YouTube did not respond', responseTimeout);
+      },
+    );
+  }
+
+  Stream<List<int>> _countedBody(
+    HttpClientResponse response,
+    _RemoteAudioSource source,
+  ) {
+    final isAudio = response.statusCode >= 200 && response.statusCode < 300;
+    return response.timeout(idleTimeout).map((bytes) {
+      if (isAudio) source.received += bytes.length;
+      return bytes;
+    });
   }
 
   Future<void> close() async {
@@ -332,16 +426,26 @@ class RemoteAudioProxy {
   }
 }
 
+/// YouTube rechazo el enlace; repetir el mismo pedido no sirve.
+class _RejectedChunk extends HttpException {
+  const _RejectedChunk(super.message);
+}
+
 class _RemoteAudioSource {
-  const _RemoteAudioSource({
+  _RemoteAudioSource({
     required this.uri,
     required this.requestHeaders,
     required this.contentLength,
+    this.capture,
   });
 
   final Uri uri;
   final Map<String, String> requestHeaders;
   final int? contentLength;
+  final RecentAudioCapture? capture;
+
+  /// Bytes de audio recibidos de YouTube hasta ahora.
+  int received = 0;
 }
 
 class _ByteRange {

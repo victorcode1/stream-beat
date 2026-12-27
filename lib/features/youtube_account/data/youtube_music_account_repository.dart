@@ -206,7 +206,12 @@ class YouTubeMusicAccountRepository {
   /// que hace music.youtube.com al empezar una cancion. Asi las
   /// recomendaciones aprenden de lo que se escucha en la app.
   Future<void> recordPlayback(String videoId) async {
-    final data = await _post('player', {'videoId': videoId});
+    final data = await _post('player', {
+      'videoId': videoId,
+      'playbackContext': {
+        'contentPlaybackContext': {'signatureTimestamp': _signatureTimestamp},
+      },
+    });
     final tracking = data is Map ? data['playbackTracking'] : null;
     final stats = tracking is Map ? tracking['videostatsPlaybackUrl'] : null;
     final baseUrl = stats is Map ? stats['baseUrl'] : null;
@@ -240,6 +245,13 @@ class YouTubeMusicAccountRepository {
       );
     }
   }
+
+  /// Version del reproductor web, contada en dias desde 1970. Sin ella YouTube
+  /// responde «vuelve a cargar la pagina» y no da la URL del historial; acepta
+  /// la fecha del dia anterior.
+  int get _signatureTimestamp =>
+      _clock().toUtc().millisecondsSinceEpoch ~/ Duration.millisecondsPerDay -
+      1;
 
   /// Sigue al artista del canal [channelId].
   Future<void> subscribe(String channelId) async {

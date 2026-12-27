@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flow_music/core/connectivity/request_timeouts.dart';
 import 'package:flow_music/core/audio/mobile_audio_quality.dart';
 import 'package:flow_music/features/autoplay/data/resolved_audio.dart';
 import 'package:flow_music/features/autoplay/data/shared_youtube_client.dart';
@@ -62,12 +63,12 @@ Future<ResolvedAudio?> _resolveViaYoutubeExplode(
   // El manifiesto ya trae la duracion en el parametro `dur` de la URL, y la
   // sugerencia suele traerla tambien: pedir ademas los metadatos del video
   // duplicaba la espera de cada pista precargada.
-  final manifest = await getPlaybackManifest(
+  final playback = await loadYoutubePlayback(
     sharedYoutubeExplode.videos.streamsClient,
     suggestion.videoId,
   );
   final playbackStream = pickYoutubePlaybackStream(
-    manifest,
+    playback.manifest,
     preferMuxed: _prefersMuxedStream,
     bitrateBudget: bitrateBudget,
   );
@@ -110,7 +111,7 @@ Future<ResolvedAudio?> _resolveViaPiped(
   int? bitrateBudget,
 ) async {
   final uri = Uri.parse('$_pipedApiBaseUrl/streams/${suggestion.videoId}');
-  final response = await http.get(uri);
+  final response = await http.get(uri).timeout(requestTimeout);
   if (response.statusCode < 200 || response.statusCode >= 300) return null;
 
   final decoded = jsonDecode(response.body);

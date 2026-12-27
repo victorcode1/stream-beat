@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flow_music/core/connectivity/request_timeouts.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -54,7 +55,7 @@ Future<AudioCacheResult> cacheAudioToDisk({
       if (rangeEnd != null && rangeEnd >= 0) {
         request.headers['Range'] = 'bytes=0-$rangeEnd';
       }
-      response = await client.send(request);
+      response = await client.send(request).timeout(requestTimeout);
     } catch (_) {
       client.close();
       rethrow;
@@ -79,7 +80,7 @@ Future<AudioCacheResult> cacheAudioToDisk({
 
     final sink = tempFile.openWrite();
     try {
-      await response.stream.pipe(sink);
+      await response.stream.timeout(downloadIdleTimeout).pipe(sink);
     } finally {
       try {
         await sink.flush();

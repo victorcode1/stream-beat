@@ -26,27 +26,43 @@ class YouTubeMusicCatalogParser {
     final topSongs = <YouTubeSearchSuggestion>[];
     final albumShelves = <YouTubeMusicAlbumShelf>[];
     final similar = <YouTubeMusicArtist>[];
+    String? songsPlaylistId;
     for (final section in _sections(data)) {
       final shelf = section['musicShelfRenderer'];
       if (shelf is Map && topSongs.isEmpty) {
         topSongs.addAll(
           _trackParser.parseSuggestions(shelf, limit: _maxResults),
         );
+        final more = ytBrowseId(shelf['bottomEndpoint']);
+        if (more != null && more.startsWith('VL')) {
+          songsPlaylistId = more.substring(2);
+        }
         continue;
       }
       final carousel = section['musicCarouselShelfRenderer'];
       if (carousel is! Map) continue;
-      final title = ytText(
-        ytPath(carousel, const [
-          'header',
-          'musicCarouselShelfBasicHeaderRenderer',
-          'title',
-        ]),
-      );
+      final shelfHeader = ytPath(carousel, const [
+        'header',
+        'musicCarouselShelfBasicHeaderRenderer',
+      ]);
+      final title = ytText(ytPath(shelfHeader, const ['title']));
       final cards = ytCollect(carousel['contents'], 'musicTwoRowItemRenderer');
       final albums = [for (final card in cards) ?_albumCard(card)];
       if (albums.isNotEmpty) {
-        albumShelves.add(YouTubeMusicAlbumShelf(title: title, albums: albums));
+        final more = ytPath(shelfHeader, const [
+          'moreContentButton',
+          'buttonRenderer',
+          'navigationEndpoint',
+        ]);
+        final params = ytPath(more, const ['browseEndpoint', 'params']);
+        albumShelves.add(
+          YouTubeMusicAlbumShelf(
+            title: title,
+            albums: albums,
+            moreBrowseId: ytBrowseId(more),
+            moreParams: params is String ? params : null,
+          ),
+        );
         continue;
       }
       final artists = [for (final card in cards) ?_artistCard(card)];
@@ -62,6 +78,7 @@ class YouTubeMusicCatalogParser {
         button?['longSubscriberCountText'] ?? button?['subscriberCountText'],
       ),
       topSongs: List.unmodifiable(topSongs),
+      songsPlaylistId: songsPlaylistId,
       albumShelves: List.unmodifiable(albumShelves),
       similarArtists: List.unmodifiable(similar),
       subscriptionChannelId: channelId is String && channelId.isNotEmpty
@@ -176,6 +193,17 @@ class YouTubeMusicCatalogParser {
       if (album != null && seen.add(album.browseId)) albums.add(album);
     }
     return List.unmodifiable(albums);
+  }
+
+  /// Pagina de «Más» de una fila de albumes, o una continuacion suya.
+  YouTubeMusicPage<YouTubeMusicAlbumCard> parseAlbumGrid(Object? data) {
+    final token =
+        ytFirst(data, 'nextContinuationData')?['continuation'] ??
+        ytFirst(data, 'continuationCommand')?['token'];
+    return YouTubeMusicPage(
+      parseNewReleases(data),
+      token is String && token.isNotEmpty ? token : null,
+    );
   }
 
   /// `browseId` de la pestaña «Relacionado» de la respuesta de `next`.

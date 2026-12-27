@@ -23,9 +23,14 @@ class OfflineBanner extends ConsumerWidget {
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
       child: isOffline
-          ? OfflineBannerContent(
-              onRetry: () =>
-                  unawaited(ref.read(internetMonitorProvider).check()),
+          // En el reproductor el contenido llega hasta el borde superior: sin
+          // esto el aviso tapaba la hora y la flecha de volver.
+          ? SafeArea(
+              bottom: false,
+              child: OfflineBannerContent(
+                onRetry: () =>
+                    unawaited(ref.read(internetMonitorProvider).check()),
+              ),
             )
           : const SizedBox(width: double.infinity),
     );

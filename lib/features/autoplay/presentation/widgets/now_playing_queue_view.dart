@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
@@ -496,7 +497,7 @@ class _Thumbnail extends StatelessWidget {
           dimension: size,
           child: url.isEmpty
               ? fallback
-              : Image.network(
+              : ArtworkImage(
                   url,
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) => fallback,

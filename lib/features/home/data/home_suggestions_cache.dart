@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flow_music/features/home/data/home_suggestions_repository.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
@@ -10,6 +11,24 @@ const String homeSuggestionsCacheBoxName = 'home_suggestions_cache';
 /// Cuanto vale una tanda de sugerencias antes de pedir otra.
 const Duration homeSuggestionsCacheTtl = Duration(hours: 1);
 
+/// Abre la caja de sugerencias. Es solo un atajo: si esta danada se recrea
+/// vacia, y si ni asi abre la app sigue sin ella.
+///
+/// No usar con cajas que guarden datos del usuario.
+Future<void> openHomeSuggestionsCache() async {
+  try {
+    await Hive.openBox(homeSuggestionsCacheBoxName);
+  } catch (error) {
+    debugPrint('Home suggestions cache is damaged, recreating it: $error');
+    try {
+      await Hive.deleteBoxFromDisk(homeSuggestionsCacheBoxName);
+      await Hive.openBox(homeSuggestionsCacheBoxName);
+    } catch (error) {
+      debugPrint('Home suggestions cache is not available: $error');
+    }
+  }
+}
+
 /// Sugerencias guardadas en disco, con la hora en que se pidieron.
 class CachedHomeSuggestions {
   const CachedHomeSuggestions({required this.result, required this.savedAt});
@@ -19,8 +38,59 @@ class CachedHomeSuggestions {
 
   /// Ya paso su hora: sigue sirviendo para pintar la pantalla al instante, pero
   /// conviene renovarla en segundo plano.
-  bool get isStale =>
-      DateTime.now().difference(savedAt) >= homeSuggestionsCacheTtl;
+  ///
+  /// Una hora en el futuro (cambio el reloj) tampoco es de fiar.
+  bool get isStale {
+    final age = DateTime.now().difference(savedAt);
+    return age.isNegative || age >= homeSuggestionsCacheTtl;
+  }
+
+  /// Tanda que queda al llegar [fetched]. Null si no trae nada mejor que esta.
+  ///
+  /// Con mala red el repositorio no siempre lanza: puede volver sin los exitos
+  /// del pais o sin «Para ti». La seccion que falta se conserva, y tambien la
+  /// hora anterior para que se vuelva a pedir. [expectsForYou] es false si no
+  /// habia historial: entonces es normal que «Para ti» llegue vacio.
+  CachedHomeSuggestions? renewedWith(
+    HomeSuggestionsResult fetched, {
+    required bool expectsForYou,
+  }) {
+    if (fetched.suggestions.isEmpty) return null;
+
+    final hadSections = result.chart.isNotEmpty || result.forYou.isNotEmpty;
+    final hasSections = fetched.chart.isNotEmpty || fetched.forYou.isNotEmpty;
+    if (hadSections && !hasSections) return null;
+
+    final keepChart = fetched.chart.isEmpty && result.chart.isNotEmpty;
+    final keepForYou =
+        expectsForYou && fetched.forYou.isEmpty && result.forYou.isNotEmpty;
+    if (!keepChart && !keepForYou) {
+      return CachedHomeSuggestions(result: fetched, savedAt: DateTime.now());
+    }
+
+    return CachedHomeSuggestions(
+      result: HomeSuggestionsResult(
+        suggestions: _completed(fetched.suggestions, result.suggestions),
+        countryName: keepChart ? result.countryName : fetched.countryName,
+        chart: keepChart ? result.chart : fetched.chart,
+        forYou: keepForYou ? result.forYou : fetched.forYou,
+      ),
+      savedAt: savedAt,
+    );
+  }
+}
+
+/// [fresh] seguido de lo de [previous] que no se repite, sin crecer mas que la
+/// lista mas larga de las dos.
+List<YouTubeSearchSuggestion> _completed(
+  List<YouTubeSearchSuggestion> fresh,
+  List<YouTubeSearchSuggestion> previous,
+) {
+  final ids = {for (final item in fresh) item.videoId};
+  return [
+    ...fresh,
+    ...previous.where((item) => !ids.contains(item.videoId)),
+  ].take(max(fresh.length, previous.length)).toList(growable: false);
 }
 
 /// Guarda la ultima tanda de sugerencias del home para que al reabrir la app la
@@ -42,13 +112,16 @@ class HomeSuggestionsCache {
     return decodeCachedHomeSuggestions(raw);
   }
 
-  Future<void> write(HomeSuggestionsResult result) async {
+  Future<void> write(HomeSuggestionsResult result, {DateTime? savedAt}) async {
     final box = _box;
     if (box == null || result.suggestions.isEmpty) return;
     try {
       await box.put(
         _key,
-        encodeCachedHomeSuggestions(result: result, savedAt: DateTime.now()),
+        encodeCachedHomeSuggestions(
+          result: result,
+          savedAt: savedAt ?? DateTime.now(),
+        ),
       );
     } catch (error) {
       debugPrint('Home suggestions cache write failed: $error');

@@ -14,6 +14,12 @@ class ModernPlayerControls extends StatelessWidget {
   final Duration effectiveDuration;
   final Duration position;
   final bool isPlaying;
+
+  /// La cancion aun no suena: el boton principal muestra el progreso.
+  final bool isLoading;
+
+  /// La cancion no se pudo reproducir: el boton principal reintenta.
+  final bool playbackFailed;
   final bool isMuted;
   final double volume;
   final VoidCallback onTogglePlayPause;
@@ -67,6 +73,8 @@ class ModernPlayerControls extends StatelessWidget {
     required this.effectiveDuration,
     required this.position,
     required this.isPlaying,
+    this.isLoading = false,
+    this.playbackFailed = false,
     required this.isMuted,
     required this.volume,
     required this.onTogglePlayPause,
@@ -290,6 +298,18 @@ class ModernPlayerControls extends StatelessWidget {
               );
             },
           ),
+          if (playbackFailed && !isLoading)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  LocaleKeys.song_playback_failed.tr(),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ),
           const SizedBox(height: 20),
           // Fila principal de transporte del diseno StreamBeat (pantalla D):
           // aleatorio · anterior · play (blanco) · siguiente · repetir.
@@ -331,12 +351,8 @@ class ModernPlayerControls extends StatelessWidget {
                 child: TvInitialFocus(
                   builder: (focusNode) => IconButton(
                     focusNode: focusNode,
-                    icon: Icon(
-                      isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      size: wide ? 32 : 40,
-                    ),
+                    icon: _mainButtonIcon(),
+                    tooltip: _mainButtonLabel(),
                     onPressed: onTogglePlayPause,
                     color: const Color(0xFF121212),
                   ),
@@ -382,6 +398,34 @@ class ModernPlayerControls extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _mainButtonIcon() {
+    final size = wide ? 32.0 : 40.0;
+    if (isLoading) {
+      return SizedBox.square(
+        dimension: size,
+        child: const Padding(
+          padding: EdgeInsets.all(4),
+          child: CircularProgressIndicator(
+            strokeWidth: 3,
+            color: Color(0xFF121212),
+          ),
+        ),
+      );
+    }
+    final icon = switch ((playbackFailed, isPlaying)) {
+      (true, _) => Icons.refresh_rounded,
+      (_, true) => Icons.pause_rounded,
+      _ => Icons.play_arrow_rounded,
+    };
+    return Icon(icon, size: size);
+  }
+
+  String _mainButtonLabel() {
+    if (isLoading) return LocaleKeys.loading.tr();
+    if (playbackFailed) return LocaleKeys.retry.tr();
+    return isPlaying ? LocaleKeys.pause.tr() : LocaleKeys.play.tr();
   }
 
   String _formatDuration(Duration duration) {

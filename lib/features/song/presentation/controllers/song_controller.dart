@@ -7,6 +7,10 @@ import 'package:flow_music/core/audio/mobile_audio_quality.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/audio/background_time.dart';
+import 'package:flow_music/core/audio/recent_audio_stub.dart'
+    if (dart.library.io) 'package:flow_music/core/audio/recent_audio_io.dart';
+import 'package:flow_music/core/connectivity/network_change_watcher.dart';
+import 'package:flow_music/core/connectivity/request_timeouts.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/core/utils/main_controller.dart';
 import 'package:flow_music/features/autoplay/data/audio_cache_stub.dart'
@@ -14,6 +18,7 @@ import 'package:flow_music/features/autoplay/data/audio_cache_stub.dart'
 import 'package:flow_music/features/autoplay/data/autoplay_resolver.dart';
 import 'package:flow_music/features/autoplay/data/resolved_audio.dart';
 import 'package:flow_music/features/autoplay/data/shared_youtube_client.dart';
+import 'package:flow_music/features/autoplay/data/usable_recent_audio.dart';
 import 'package:flow_music/features/autoplay/data/youtube_access_state.dart';
 import 'package:flow_music/features/autoplay/data/youtube_playback_stream.dart';
 import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
@@ -440,9 +445,7 @@ class SongController extends ChangeNotifier {
     if (resolved == null || kIsWeb) return null;
     final suggestion = next.suggestion;
     final offline = await getOfflineAudio(resolved.videoId);
-    final cachedPath =
-        resolved.cacheFilePath ?? await cachedAudioPath(resolved.videoId);
-    final filePath = offline?.filePath ?? cachedPath;
+    final filePath = offline?.filePath ?? await _savedPathFor(resolved);
     final title = offline?.title ?? resolved.title ?? suggestion.displayText;
     final artist =
         offline?.author ?? resolved.author ?? suggestion.channelTitle;
@@ -461,7 +464,7 @@ class SongController extends ChangeNotifier {
         filePath: filePath,
       );
     }
-    if (resolved.isUrlExpired) return null;
+    if (resolved.audioUrl.isEmpty || resolved.isUrlExpired) return null;
     final rangeEnd = resolved.rangeEnd;
     return QueuedTrack(
       id: resolved.videoId,
@@ -477,6 +480,19 @@ class SongController extends ChangeNotifier {
     );
   }
 
+  /// Archivo local de una pista precargada. La copia de una cancion reciente se
+  /// vuelve a buscar: pudo borrarse desde que se precargo.
+  Future<String?> _savedPathFor(ResolvedAudio resolved) async {
+    final id = resolved.videoId;
+    final recent = await _usableRecent(id);
+    if (recent != null) return recent.filePath;
+    if (resolved.audioUrl.isEmpty) return null;
+    return resolved.cacheFilePath ?? await cachedAudioPath(id);
+  }
+
+  Future<RecentAudio?> _usableRecent(String videoId) =>
+      usableRecentAudio(videoId, ref.read(connectionTypesProvider));
+
   /// Canciones que ya pasaron a video porque su audio no cargo; evita
   /// intentarlo en bucle.
   final Set<String> _videoFallbackIds = {};
@@ -484,13 +500,27 @@ class SongController extends ChangeNotifier {
   /// El audio de la cancion actual no cargo ni con reintentos. El video va
   /// por otra ruta (lista HLS) y suele cargar aunque el audio no, asi que se
   /// reproduce como video en vez de dejarla en silencio.
+  ///
+  /// Con datos moviles o sin red no: el video gasta mucho mas y tampoco
+  /// cargaria. Se avisa del fallo para que se pueda reintentar.
   Future<void> playAsVideoAfterAudioFailure(Object error) async {
     final id = _currentVideoId;
     if (kIsWeb || id == null || _currentMode != PlaybackMode.audio) return;
     if (_isPlayingDownloadedAudio || _isPlayingOfflineAudio) return;
     if (!RegExp(r'^[\w-]{11}$').hasMatch(id)) return;
     if (_audioHandler.mediaItem.value?.id != id) return;
-    if (!_videoFallbackIds.add(id)) return;
+    final request = _playbackGeneration;
+    final types = ref.read(connectionTypesProvider);
+    final stayInAudio =
+        await isOnlyMobileData(types) || await hasNoNetwork(types);
+    if (!_isCurrentPlaybackRequest(request) || _currentVideoId != id) return;
+    if (stayInAudio || !_videoFallbackIds.add(id)) {
+      debugPrint('Audio failed for $id ($error); waiting for a retry');
+      _playbackFailed = true;
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
     debugPrint('Audio failed for $id ($error); playing it as video');
     await playVideo(id: id);
   }
@@ -508,12 +538,13 @@ class SongController extends ChangeNotifier {
     );
     quality.recordFailure();
     final budgetFuture = quality.bitrateBudget();
-    final manifest = await getPlaybackManifest(
+    final playback = await loadYoutubePlayback(
       sharedYoutubeExplode.videos.streamsClient,
       id,
+      verify: true,
     );
     final stream = pickYoutubePlaybackStream(
-      manifest,
+      playback.manifest,
       preferMuxed: _prefersMuxedStream,
       bitrateBudget: await budgetFuture,
     );
@@ -540,6 +571,13 @@ class SongController extends ChangeNotifier {
   void adoptNativeAdvance({required String id, NextTrack? track}) {
     _invalidatePlaybackRequests();
     final item = _audioHandler.mediaItem.value;
+    // Llego a tiempo desde la red: la conexion aguanta la calidad actual. Sin
+    // esto, el autoplay volvia a calidad baja a los tres minutos.
+    if (item?.extras?[networkAudioExtraKey] == true) {
+      ref
+          .read(mobileAudioQualityProvider(MobileAudioSource.music))
+          .recordStart(Duration.zero);
+    }
     final resolved = track?.resolved;
     final suggestion = track?.suggestion;
     _currentMode = PlaybackMode.audio;
@@ -619,8 +657,7 @@ class SongController extends ChangeNotifier {
       if (!_isCurrentPlaybackRequest(generation)) return;
 
       final offlineAudio = _currentOfflineAudio;
-      final cachedPrefetchPath =
-          resolved.cacheFilePath ?? await cachedAudioPath(resolved.videoId);
+      final cachedPrefetchPath = await _savedPathFor(resolved);
       if (!_isCurrentPlaybackRequest(generation)) return;
       final cachePath = offlineAudio?.filePath ?? cachedPrefetchPath;
       if (cachePath != null && cachePath.isNotEmpty) {
@@ -645,7 +682,7 @@ class SongController extends ChangeNotifier {
       } else {
         // Stale googlevideo URLs hang setSourceUrl for ~30s before throwing.
         // Re-resolve fresh instead so the UI doesn't freeze.
-        if (resolved.isUrlExpired) {
+        if (resolved.audioUrl.isEmpty || resolved.isUrlExpired) {
           debugPrint(
             'Prefetched URL for ${resolved.videoId} is expired, re-resolving',
           );
@@ -715,6 +752,7 @@ class SongController extends ChangeNotifier {
 
       final extracted = extractVideoId(id);
       final videoId = extracted ?? id;
+      _keepMetadataOnlyFor(videoId);
       _currentVideoId = videoId;
       _isPlayingDownloadedAudio = false;
       _isPlayingDownloadedVideo = false;
@@ -753,36 +791,31 @@ class SongController extends ChangeNotifier {
       await _releaseVideoController();
       if (!_isCurrentPlaybackRequest(generation)) return;
 
+      final recent = await _usableRecent(videoId);
+      if (!_isCurrentPlaybackRequest(generation)) return;
+      if (await _playRecentAudio(recent, videoId, knownDuration, generation)) {
+        _finishAudioStart(videoId, generation);
+        return;
+      }
+
       final quality = ref.read(
         mobileAudioQualityProvider(MobileAudioSource.music),
       );
       final budgetFuture = quality.bitrateBudget();
       int? bitrateBudget;
       try {
-        // Metadatos y manifiesto en paralelo con el cliente compartido: en
-        // serie y con un cliente nuevo tardaban unos 3 s antes de sonar.
-        final yt = sharedYoutubeExplode;
-        // Los metadatos son opcionales: YouTube a veces responde la pagina
-        // del video como "no disponible" aunque el audio si se pueda sacar.
-        final videoInfoFuture = yt.videos
-            .get(videoId)
-            .then<Video?>(
-              (video) => video,
-              onError: (Object error) {
-                debugPrint('YouTube metadata failed for $videoId: $error');
-                return null;
-              },
-            );
-        final manifest = await getPlaybackManifest(
-          yt.videos.streamsClient,
+        final playback = await loadYoutubePlayback(
+          sharedYoutubeExplode.videos.streamsClient,
           videoId,
         );
-        final videoInfo = await videoInfoFuture;
         bitrateBudget = await budgetFuture;
         if (!_isCurrentPlaybackRequest(generation)) return;
-        _videoInfo = videoInfo;
+        // El audio nunca espera al titulo: llega en la misma respuesta o, si
+        // no vino y nadie lo sabia, se busca cuando ya esta sonando.
+        final details = playback.details;
+        _fillMissingMetadata(details?.title, details?.author);
         final playbackStream = pickYoutubePlaybackStream(
-          manifest,
+          playback.manifest,
           preferMuxed: _prefersMuxedStream,
           bitrateBudget: bitrateBudget,
         );
@@ -797,7 +830,7 @@ class SongController extends ChangeNotifier {
         final canonicalDuration = _resolveAudioDuration(
           streamUri: audioUri,
           knownDuration: knownDuration,
-          fallback: _videoInfo?.duration,
+          fallback: _videoInfo?.duration ?? details?.duration,
         );
         debugPrint(
           'Resolved YouTube ${playbackStream is MuxedStreamInfo ? 'muxed' : 'audio-only'} '
@@ -808,9 +841,9 @@ class SongController extends ChangeNotifier {
         await _audioHandler.playUrl(
           url: audioUrl,
           id: videoId,
-          title: _videoInfo?.title ?? videoId,
-          artist: _videoInfo?.author ?? '',
-          artUrl: _videoInfo?.thumbnails.highResUrl,
+          title: displayTitle ?? '',
+          artist: displayAuthor ?? '',
+          artUrl: displayThumbnailUrl,
           mimeType: audioMimeType,
           canonicalDuration: canonicalDuration,
           requestHeaders: YoutubeHttpClient.defaultHeaders,
@@ -836,6 +869,13 @@ class SongController extends ChangeNotifier {
         bitrateBudget ??= await budgetFuture;
         if (!_isCurrentPlaybackRequest(generation)) return;
         if (bitrateBudget != null) quality.recordFailure();
+        // Mejor la copia en calidad baja que nada.
+        final saved = await recentAudioFor(videoId);
+        if (await _playRecentAudio(saved, videoId, knownDuration, generation)) {
+          _finishAudioStart(videoId, generation);
+          return;
+        }
+        if (!_isCurrentPlaybackRequest(generation)) return;
         final fallbackStarted = await _tryPlayPipedAudioFallback(
           videoId: videoId,
           knownDuration: knownDuration,
@@ -847,10 +887,7 @@ class SongController extends ChangeNotifier {
         debugPrint('Audio player started via Piped fallback');
       }
 
-      if (!_isCurrentPlaybackRequest(generation)) return;
-      _isLoading = false;
-      unawaited(_recordCurrentSong(videoId));
-      notifyListeners();
+      _finishAudioStart(videoId, generation);
     } catch (e, stackTrace) {
       if (!_isCurrentPlaybackRequest(generation)) return;
       debugPrint('Error playing YouTube audio: $e');
@@ -859,6 +896,90 @@ class SongController extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  void _finishAudioStart(String videoId, int generation) {
+    if (!_isCurrentPlaybackRequest(generation)) return;
+    _isLoading = false;
+    if (displayTitle == null) {
+      unawaited(_loadLateMetadata(videoId, generation));
+    } else {
+      unawaited(_recordCurrentSong(videoId));
+    }
+    notifyListeners();
+  }
+
+  /// Reproduce la copia guardada de [videoId]. Si no abre, la borra y devuelve
+  /// `false` para que la cancion se pida a la red.
+  Future<bool> _playRecentAudio(
+    RecentAudio? recent,
+    String videoId,
+    Duration? knownDuration,
+    int generation,
+  ) async {
+    if (recent == null || !_isCurrentPlaybackRequest(generation)) return false;
+    try {
+      await _audioHandler.playFile(
+        filePath: recent.filePath,
+        id: videoId,
+        title: displayTitle ?? '',
+        artist: displayAuthor ?? '',
+        artUrl: displayThumbnailUrl,
+        canonicalDuration: knownDuration ?? recent.duration,
+      );
+      return true;
+    } catch (error) {
+      debugPrint('Recent audio of $videoId did not open: $error');
+      await discardRecentAudio(videoId);
+      return false;
+    }
+  }
+
+  /// Olvida los datos de la cancion anterior al pasar a [videoId]. Si viene
+  /// de la cola, usa los que ya trae.
+  void _keepMetadataOnlyFor(String videoId) {
+    if (_videoInfo?.id.value != videoId) _videoInfo = null;
+    if (_currentVideoId == videoId) return;
+    final current = ref.read(autoplayQueueControllerProvider).current;
+    final queued = current?.videoId == videoId ? current : null;
+    _webVideoTitle = _nonEmpty(queued?.displayText);
+    _webVideoAuthor = _nonEmpty(queued?.channelTitle);
+    _webVideoThumbnailUrl = _nonEmpty(queued?.thumbnailUrl);
+  }
+
+  /// Completa solo lo que falte: los datos con que se toco la cancion mandan.
+  void _fillMissingMetadata(String? title, String? author) {
+    final id = _currentVideoId;
+    if (id == null) return;
+    if (_webVideoTitle == id) _webVideoTitle = null;
+    _webVideoTitle ??= _nonEmpty(title);
+    _webVideoAuthor = _nonEmpty(_webVideoAuthor) ?? _nonEmpty(author);
+    _webVideoThumbnailUrl ??= _youtubeThumbnailUrl(id);
+  }
+
+  String? _nonEmpty(String? value) =>
+      value == null || value.trim().isEmpty ? null : value;
+
+  /// Busca los datos de una cancion que ya suena y no se sabe como se llama.
+  Future<void> _loadLateMetadata(String videoId, int generation) async {
+    try {
+      final video = await sharedYoutubeExplode.videos
+          .get(videoId)
+          .timeout(youtubePageTimeout);
+      if (!_isCurrentPlaybackRequest(generation)) return;
+      _videoInfo = video;
+      _audioHandler.updateTrackMetadata(
+        id: videoId,
+        title: video.title,
+        artist: video.author,
+        artUrl: video.thumbnails.highResUrl,
+      );
+      notifyListeners();
+    } catch (error) {
+      debugPrint('YouTube metadata failed for $videoId: $error');
+      if (!_isCurrentPlaybackRequest(generation)) return;
+    }
+    await _recordCurrentSong(videoId);
   }
 
   Future<void> playVideo({required String id}) async {
@@ -905,6 +1026,7 @@ class SongController extends ChangeNotifier {
         // Los metadatos solo adornan la vista: si fallan, el video sigue.
         final videoInfoFuture = yt.videos
             .get(videoId)
+            .timeout(requestTimeout)
             .then<Video?>(
               (video) => video,
               onError: (Object error) {
@@ -920,7 +1042,9 @@ class SongController extends ChangeNotifier {
           videoUrl = hlsUrl;
           isHls = true;
         } else {
-          final manifest = await yt.videos.streamsClient.getManifest(videoId);
+          final manifest = await yt.videos.streamsClient
+              .getManifest(videoId)
+              .timeout(youtubePageTimeout);
           if (!_isCurrentPlaybackRequest(generation)) return;
           videoUrl = manifest.muxed.withHighestBitrate().url.toString();
         }
@@ -1352,10 +1476,12 @@ class SongController extends ChangeNotifier {
       notifyListeners();
 
       yt = YoutubeExplode();
-      final video = await yt.videos.get(videoId);
+      final video = await yt.videos.get(videoId).timeout(youtubePageTimeout);
       if (_currentVideoId == videoId) _videoInfo = video;
 
-      final manifest = await yt.videos.streamsClient.getManifest(videoId);
+      final manifest = await yt.videos.streamsClient
+          .getManifest(videoId)
+          .timeout(youtubePageTimeout);
 
       if (manifest.muxed.isEmpty) {
         throw StateError(LocaleKeys.no_video_streams.tr());
@@ -1377,7 +1503,9 @@ class SongController extends ChangeNotifier {
         thumbnailUrl: video.thumbnails.highResUrl,
         extension: videoStream.container.name,
         totalBytes: videoStream.size.totalBytes,
-        chunks: yt.videos.streamsClient.get(videoStream),
+        chunks: yt.videos.streamsClient
+            .get(videoStream)
+            .timeout(downloadIdleTimeout),
         onProgress: (progress) {
           _downloadProgress = progress;
           notifyListeners();
@@ -1450,7 +1578,7 @@ class SongController extends ChangeNotifier {
     int? bitrateBudget,
   }) async {
     final uri = Uri.parse('$_pipedApiBaseUrl/streams/$videoId');
-    final response = await http.get(uri);
+    final response = await http.get(uri).timeout(requestTimeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw http.ClientException(
         'Unexpected Piped status code: ${response.statusCode}',
@@ -1492,6 +1620,7 @@ class SongController extends ChangeNotifier {
         bitrateBudget: bitrateBudget,
       );
       if (!_isCurrentPlaybackRequest(generation)) return false;
+      _fillMissingMetadata(streamInfo.title, streamInfo.uploader);
       final audioUrl = streamInfo.audioUrl;
       if (audioUrl == null || audioUrl.isEmpty) return false;
 
@@ -1507,9 +1636,9 @@ class SongController extends ChangeNotifier {
       await _audioHandler.playUrl(
         url: audioUrl,
         id: videoId,
-        title: _videoInfo?.title ?? streamInfo.title,
-        artist: _videoInfo?.author ?? streamInfo.uploader,
-        artUrl: _videoInfo?.thumbnails.highResUrl ?? streamInfo.thumbnailUrl,
+        title: displayTitle ?? '',
+        artist: displayAuthor ?? '',
+        artUrl: displayThumbnailUrl,
         mimeType: streamInfo.audioMimeType,
         canonicalDuration: canonicalDuration,
         requestHeaders: YoutubeHttpClient.defaultHeaders,
@@ -1549,13 +1678,15 @@ class SongController extends ChangeNotifier {
   ) async {
     final yt = YoutubeExplode();
     try {
-      final video = await yt.videos.get(videoId);
+      final video = await yt.videos.get(videoId).timeout(youtubePageTimeout);
       if (_currentVideoId == videoId) _videoInfo = video;
 
-      final manifest = await getPlaybackManifest(
+      final playback = await loadYoutubePlayback(
         yt.videos.streamsClient,
         videoId,
+        verify: true,
       );
+      final manifest = playback.manifest;
       final StreamInfo downloadStream;
       if (_isApplePlatform && manifest.muxed.isNotEmpty) {
         downloadStream = pickYoutubePlaybackStream(
@@ -1591,7 +1722,9 @@ class SongController extends ChangeNotifier {
         thumbnailUrl: video.thumbnails.highResUrl,
         extension: downloadStream.container.name,
         totalBytes: downloadStream.size.totalBytes,
-        chunks: yt.videos.streamsClient.get(downloadStream),
+        chunks: yt.videos.streamsClient
+            .get(downloadStream)
+            .timeout(downloadIdleTimeout),
         hasVideoTrack: hasVideoTrack,
         dispose: yt.close,
       );
@@ -1607,7 +1740,7 @@ class SongController extends ChangeNotifier {
     String videoId,
   ) async {
     final uri = Uri.parse('$_pipedApiBaseUrl/streams/$videoId');
-    final response = await http.get(uri);
+    final response = await http.get(uri).timeout(requestTimeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw http.ClientException(
         'Unexpected Piped status code: ${response.statusCode}',
@@ -1629,7 +1762,9 @@ class SongController extends ChangeNotifier {
     final streamUri = Uri.parse(stream.url);
     final client = http.Client();
     try {
-      final audioResponse = await client.send(http.Request('GET', streamUri));
+      final audioResponse = await client
+          .send(http.Request('GET', streamUri))
+          .timeout(requestTimeout);
       if (audioResponse.statusCode < 200 || audioResponse.statusCode >= 300) {
         throw http.ClientException(
           'Unexpected audio status code: ${audioResponse.statusCode}',
@@ -1645,7 +1780,7 @@ class SongController extends ChangeNotifier {
         totalBytes: stream.contentLength > 0
             ? stream.contentLength
             : (audioResponse.contentLength ?? 0),
-        chunks: audioResponse.stream,
+        chunks: audioResponse.stream.timeout(downloadIdleTimeout),
         dispose: client.close,
       );
     } catch (_) {
@@ -1928,6 +2063,11 @@ class SongController extends ChangeNotifier {
         );
   }
 
+  Duration? _playerDurationOf(String videoId) {
+    final item = _audioHandler.mediaItem.value;
+    return item?.id == videoId ? item?.duration : null;
+  }
+
   /// Songs opened from favorites, a direct route or a saved playlist do not
   /// arrive with a search-results queue. Seed autoplay from the resolved
   /// metadata so those entry points also get a next song and background
@@ -1955,7 +2095,7 @@ class SongController extends ChangeNotifier {
         displayText: title,
         channelTitle: displayAuthor?.trim() ?? '',
         thumbnailUrl: displayThumbnailUrl?.trim() ?? '',
-        duration: _videoInfo?.duration,
+        duration: _videoInfo?.duration ?? _playerDurationOf(videoId),
       ),
     ], 0);
   }

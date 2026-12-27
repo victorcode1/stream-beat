@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/core/theme/desktop_theme.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flutter/material.dart';
@@ -373,7 +374,7 @@ class _BarArtwork extends StatelessWidget {
     if (artUri == null) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(9),
-      child: Image.network(
+      child: ArtworkImage(
         artUri.toString(),
         width: size,
         height: size,

@@ -16,6 +16,7 @@ import 'package:flow_music/features/settings/presentation/controllers/karaoke_co
 import 'package:flow_music/features/settings/presentation/controllers/default_playback_mode_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/repeat_mode_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
+import 'package:flow_music/features/song/presentation/controllers/song_loading_provider.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_page_controller.dart';
 import 'package:flow_music/features/song/presentation/widgets/modern_player_hero.dart';
 import 'package:flow_music/features/song/presentation/widgets/modern_player_widget.dart';
@@ -183,7 +184,7 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
               videoTitle: controller.displayTitle,
               videoAuthor: controller.displayAuthor,
               thumbnailUrl: controller.displayThumbnailUrl,
-              isLoading: controller.isLoading,
+              isLoading: ref.watch(songLoadingProvider),
               isFavorite: isFavorite,
               onToggleFavorite: currentVideoId.isEmpty
                   ? null

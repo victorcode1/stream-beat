@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flow_music/core/connectivity/request_timeouts.dart';
 import 'package:http/http.dart' as http;
 
 const _pipedApiBaseUrl = 'https://api.piped.private.coffee';
@@ -11,7 +12,7 @@ Future<Duration?> fetchPipedVideoDuration(String videoId) async {
     final uri = Uri.parse(
       '$_pipedApiBaseUrl/search',
     ).replace(queryParameters: {'q': videoId, 'filter': 'videos'});
-    final response = await http.get(uri);
+    final response = await http.get(uri).timeout(requestTimeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       return null;
     }

@@ -1,9 +1,14 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart' show AudioProcessingState;
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
+import 'package:flow_music/core/audio/recent_audio_stub.dart'
+    if (dart.library.io) 'package:flow_music/core/audio/recent_audio_io.dart';
 import 'package:flow_music/core/audio/remote_audio_proxy_stub.dart'
     if (dart.library.io) 'package:flow_music/core/audio/remote_audio_proxy_io.dart';
+import 'package:flow_music/core/connectivity/network_change_watcher.dart';
 import 'package:flow_music/core/routes/app_navigator_key.dart';
 import 'package:flow_music/core/utils/locale_keys.g.dart';
 import 'package:flow_music/core/utils/main_controller.dart';
@@ -18,6 +23,7 @@ import 'package:flow_music/features/settings/presentation/controllers/autoplay_e
 import 'package:flow_music/features/song/presentation/controllers/repeat_mode_controller.dart';
 import 'package:flow_music/features/song/presentation/controllers/song_controller.dart';
 import 'package:flow_music/features/youtube_account/presentation/controllers/youtube_music_account_controller.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -32,6 +38,8 @@ class MainAppController {
   DateTime? _lastLocationPromptAt;
   bool _wasInBackground = false;
   final List<ProviderSubscription<Object?>> _subscriptions = [];
+  StreamSubscription<AudioProcessingState>? _playerReady;
+  NetworkChangeWatcher? _network;
 
   void initialize() {
     flowAudioHandler.onTrackComplete = handleTrackComplete;
@@ -40,13 +48,26 @@ class MainAppController {
     flowAudioHandler.onSkipToPrevious = handleSkipToPrevious;
     flowAudioHandler.prepareNextTrack = _prepareNextTrack;
     flowAudioHandler.onAutoAdvanced = _handleAutoAdvanced;
-    flowAudioHandler.onPlaybackError = ref
-        .read(songController)
-        .playAsVideoAfterAudioFailure;
-    flowAudioHandler.refreshStalledTrack = ref
-        .read(songController)
-        .freshStreamFor;
+    flowAudioHandler.onPlaybackError = _handlePlaybackError;
+    flowAudioHandler.refreshStalledTrack = _refreshStalledTrack;
+    flowAudioHandler.isOffline = () =>
+        hasNoNetwork(ref.read(connectionTypesProvider));
+    watchRecentAudio(
+      isInUse: (id) =>
+          flowAudioHandler.mediaItem.value?.id == id ||
+          flowAudioHandler.queuedNextId == id,
+      // La siguiente podia estar encolada desde un archivo que ya no existe.
+      onCleared: () => unawaited(flowAudioHandler.refreshQueuedNext()),
+    );
+    flowAudioHandler.onListened = (id) => unawaited(
+      keepListenedAudio(
+        id,
+        canDownload: () => isOnWifi(ref.read(connectionTypesProvider)),
+      ),
+    );
+    if (!kIsWeb) _watchNetworkChanges();
     _watchNativeQueueInputs();
+    _holdPrefetchUntilPlaying();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_promptCountryLocationAccessIfNeeded());
     });
@@ -57,9 +78,16 @@ class MainAppController {
       subscription.close();
     }
     _subscriptions.clear();
+    unawaited(_playerReady?.cancel());
+    _playerReady = null;
+    ref.read(autoplayQueueControllerProvider.notifier).canPrefetch = null;
     flowAudioHandler.prepareNextTrack = null;
     flowAudioHandler.onAutoAdvanced = null;
     flowAudioHandler.refreshStalledTrack = null;
+    flowAudioHandler.isOffline = null;
+    flowAudioHandler.onListened = null;
+    _network?.dispose();
+    _network = null;
     flowAudioHandler.onPlaybackError = null;
     final controller = ref.read(songController);
     if (controller.onVideoComplete == handleTrackComplete) {
@@ -74,6 +102,53 @@ class MainAppController {
     if (flowAudioHandler.onSkipToPrevious == handleSkipToPrevious) {
       flowAudioHandler.onSkipToPrevious = null;
     }
+  }
+
+  /// La precarga de la cola espera a que la cancion elegida haya cargado.
+  void _holdPrefetchUntilPlaying() {
+    final queue = ref.read(autoplayQueueControllerProvider.notifier);
+    queue.canPrefetch = _hasLoaded;
+    _playerReady = flowAudioHandler.playbackState
+        .map((state) => state.processingState)
+        .distinct()
+        .where((state) => state == AudioProcessingState.ready)
+        .listen((_) {
+          _failedInARow = 0;
+          queue.resumePrefetch();
+        });
+    // El video y la web no pasan por el reproductor de audio.
+    _subscriptions.add(
+      ref.listen<bool>(
+        songController.select((controller) => controller.isLoading),
+        (_, loading) {
+          if (!loading) queue.resumePrefetch();
+        },
+      ),
+    );
+    _subscriptions.add(
+      ref.listen<bool>(
+        songController.select((controller) => controller.playbackFailed),
+        (_, failed) {
+          if (failed) unawaited(_rememberFailureWithoutNetwork());
+        },
+      ),
+    );
+  }
+
+  bool _hasLoaded(String videoId) {
+    if (kIsWeb) return true;
+    final controller = ref.read(songController);
+    // Si fallo ya no hay a quien quitarle la red, y la cola sigue haciendo falta.
+    if (controller.playbackFailed && controller.currentVideoId == videoId) {
+      return true;
+    }
+    if (controller.currentMode == PlaybackMode.video) {
+      return !controller.isLoading && controller.currentVideoId == videoId;
+    }
+    if (flowAudioHandler.mediaItem.value?.id != videoId) return false;
+    final state = flowAudioHandler.playbackState.value.processingState;
+    return state == AudioProcessingState.ready ||
+        state == AudioProcessingState.completed;
   }
 
   /// Mantiene la pista encolada en el reproductor nativo alineada con la
@@ -188,6 +263,7 @@ class MainAppController {
       'track ${track != null}, playing $playingId',
     );
     if (playingId != id) return;
+    _queueStartedId = id;
     ref.read(songController).adoptNativeAdvance(id: id, track: track);
   }
 
@@ -262,6 +338,7 @@ class MainAppController {
         if (_wasInBackground) {
           _wasInBackground = false;
           _refreshNetworkConnections();
+          unawaited(_network?.check());
         }
         unawaited(_promptCountryLocationAccessIfNeeded());
       case AppLifecycleState.paused:
@@ -280,6 +357,56 @@ class MainAppController {
     refreshRemoteAudioConnections();
   }
 
+  /// Un atasco puede venir de una conexion muerta: el enlace nuevo se pide y
+  /// se baja por conexiones nuevas.
+  ///
+  /// Con una red muy lenta el pedido puede durar mas que la espera del
+  /// reproductor; el siguiente reintento aprovecha el que sigue en camino.
+  Future<QueuedTrack?> _refreshStalledTrack(String id) {
+    final pending = _pendingLink;
+    if (pending != null && pending.$1 == id) return pending.$2;
+    _refreshNetworkConnections();
+    final request = ref.read(songController).freshStreamFor(id);
+    _pendingLink = (id, request);
+    void forget() {
+      if (identical(_pendingLink?.$2, request)) _pendingLink = null;
+    }
+
+    request.then<void>((_) => forget(), onError: (Object _) => forget());
+    return request;
+  }
+
+  (String, Future<QueuedTrack?>)? _pendingLink;
+
+  void _watchNetworkChanges() {
+    _network = NetworkChangeWatcher(
+      changes: Connectivity().onConnectivityChanged,
+      check: ref.read(connectionTypesProvider),
+      onChanged: () => unawaited(_handleNetworkChange()),
+    );
+  }
+
+  /// Al pasar de wifi a datos (o al reves) nada de la red anterior sirve: se
+  /// renuevan las conexiones, los enlaces precargados y la pista encolada.
+  Future<void> _handleNetworkChange() async {
+    debugPrint('Network changed; renewing connections and links');
+    _refreshNetworkConnections();
+    _pendingLink = null;
+    final controller = ref.read(songController);
+    final failed = _failedWithoutNetwork;
+    _failedWithoutNetwork = null;
+    final queue = ref.read(autoplayQueueControllerProvider.notifier);
+    queue.forgetNetworkLinks();
+    if (failed != null &&
+        controller.playbackFailed &&
+        controller.playbackRevision == failed.$1 &&
+        DateTime.now().difference(failed.$2) < _resumeWindow) {
+      return controller.resumePlayback();
+    }
+    await flowAudioHandler.handleNetworkChange();
+    queue.resumePrefetch();
+  }
+
   void handleCacheStatusChanged(CacheStatus? previous, CacheStatus next) {
     if (!next.shouldShowDialog) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -290,6 +417,50 @@ class MainAppController {
   /// Canciones seguidas que se pueden saltar si no suenan, antes de rendirse.
   static const _maxSkippedTracks = 3;
 
+  /// Cancion que la cola puso a sonar, sin que se tocara en una lista.
+  String? _queueStartedId;
+
+  /// Canciones seguidas de la cola que no cargaron ni con reintentos.
+  int _failedInARow = 0;
+
+  /// Peticion que fallo por falta de red, para retomarla cuando vuelva.
+  (int, DateTime)? _failedWithoutNetwork;
+
+  /// Pasado este rato ya nadie espera la cancion: no debe sonar sola.
+  static const _resumeWindow = Duration(minutes: 10);
+
+  Future<void> _rememberFailureWithoutNetwork() async {
+    final controller = ref.read(songController);
+    final revision = controller.playbackRevision;
+    if (await hasNoNetwork(ref.read(connectionTypesProvider)) &&
+        controller.playbackFailed &&
+        controller.playbackRevision == revision) {
+      _failedWithoutNetwork = (revision, DateTime.now());
+    }
+  }
+
+  /// El audio no cargo ni con reintentos. Si la cancion la puso la cola, se
+  /// pasa a la siguiente: con la pantalla bloqueada nadie puede reintentar.
+  Future<void> _handlePlaybackError(Object error) async {
+    final controller = ref.read(songController);
+    await controller.playAsVideoAfterAudioFailure(error);
+    final id = controller.currentVideoId;
+    if (!controller.playbackFailed || id == null || id != _queueStartedId) {
+      return;
+    }
+    final revision = controller.playbackRevision;
+    if (await hasNoNetwork(ref.read(connectionTypesProvider)) ||
+        controller.playbackRevision != revision ||
+        ref.read(repeatModeControllerProvider) ||
+        _failedInARow >= _maxSkippedTracks) {
+      return;
+    }
+    _failedInARow++;
+    debugPrint('Skipping $id: audio never loaded');
+    final queue = ref.read(autoplayQueueControllerProvider.notifier);
+    await _playQueueTrack(await queue.playNext());
+  }
+
   Future<void> _playQueueTrack(NextTrack? next, {PlaybackMode? mode}) async {
     final controller = ref.read(songController);
     final queue = ref.read(autoplayQueueControllerProvider.notifier);
@@ -298,7 +469,12 @@ class MainAppController {
       final playing = _playTrack(controller, track, mode: mode);
       final revision = controller.playbackRevision;
       await playing;
-      if (controller.playbackRevision != revision) return;
+      // Sin red fallarian todas: la cancion se queda a la espera de un
+      // reintento en vez de saltarse la cola.
+      final offline =
+          controller.playbackFailed &&
+          await hasNoNetwork(ref.read(connectionTypesProvider));
+      if (offline || controller.playbackRevision != revision) return;
       // Una cancion que YouTube no entrega no debe detener el autoplay.
       if (!controller.playbackFailed || attempt >= _maxSkippedTracks) return;
       debugPrint('Skipping ${track.suggestion.videoId}: playback failed');
@@ -312,6 +488,7 @@ class MainAppController {
     PlaybackMode? mode,
   }) async {
     final suggestion = next.suggestion;
+    _queueStartedId = suggestion.videoId;
     controller.preloadMetadata(
       videoId: suggestion.videoId,
       title: suggestion.displayText,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flow_music/core/audio/now_playing_provider.dart';
+import 'package:flow_music/core/images/artwork_image.dart';
 import 'package:flow_music/features/autoplay/presentation/controllers/autoplay_queue_controller.dart';
 import 'package:flow_music/features/home/presentation/controllers/home_view_controller.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
@@ -339,7 +340,7 @@ class _SuggestionArtwork extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: imageUrl.isNotEmpty
-          ? Image.network(
+          ? ArtworkImage(
               imageUrl,
               fit: BoxFit.cover,
               filterQuality: FilterQuality.medium,

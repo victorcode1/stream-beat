@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flow_music/core/connectivity/request_timeouts.dart';
 import 'package:flow_music/features/autoplay/data/youtube_access_state.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/search/data/repositories/piped_video_duration.dart';
@@ -38,8 +39,10 @@ Future<List<YouTubeSearchSuggestion>> _relatedViaYoutubeExplode(
 ) async {
   final yt = YoutubeExplode();
   try {
-    final video = await yt.videos.get(videoId);
-    final related = await yt.videos.getRelatedVideos(video);
+    final video = await yt.videos.get(videoId).timeout(youtubePageTimeout);
+    final related = await yt.videos
+        .getRelatedVideos(video)
+        .timeout(youtubePageTimeout);
     if (related == null || related.isEmpty) return const [];
 
     final tracks = <YouTubeSearchSuggestion>[];
@@ -66,7 +69,7 @@ Future<List<YouTubeSearchSuggestion>> _relatedViaYoutubeExplode(
 Future<List<YouTubeSearchSuggestion>> _relatedViaPiped(String videoId) async {
   try {
     final uri = Uri.parse('$_pipedApiBaseUrl/streams/$videoId');
-    final response = await http.get(uri);
+    final response = await http.get(uri).timeout(requestTimeout);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       return const [];
     }

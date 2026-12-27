@@ -195,6 +195,8 @@ class _SaveAlbumButtonState extends ConsumerState<_SaveAlbumButton> {
     String playlistId,
     bool saved,
   ) async {
+    final catalog = ref.read(youtubeMusicSavedCatalogProvider);
+    final browseId = widget.album.browseId;
     setState(() {
       _busy = true;
       _saved = !saved;
@@ -205,6 +207,7 @@ class _SaveAlbumButtonState extends ConsumerState<_SaveAlbumButton> {
       } else {
         await repository.saveAlbum(playlistId);
       }
+      unawaited(catalog.setAlbumSaved(browseId, !saved));
     } catch (_) {
       if (!mounted) return;
       setState(() => _saved = saved);

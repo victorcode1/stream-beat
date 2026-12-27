@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart' as ja;
 
 import 'background_time.dart';
 import 'flow_player.dart';
+import 'recent_audio_stub.dart' if (dart.library.io) 'recent_audio_io.dart';
 import 'remote_audio_proxy_stub.dart'
     if (dart.library.io) 'remote_audio_proxy_io.dart';
 
@@ -125,7 +126,46 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
             .listen(_onPosition),
       )
       ..add(_player.errorStream.listen(_onPlayerError));
+    unawaited(_watchSystemPauses());
   }
+
+  /// just_audio pausa por su cuenta en una llamada o al quitar los auriculares,
+  /// pero solo si ya sonaba: una cancion que aun carga no debe arrancar luego
+  /// por el altavoz.
+  Future<void> _watchSystemPauses() async {
+    try {
+      final session = await AudioSession.instance;
+      if (_disposed) return;
+      _subscriptions
+        ..add(session.becomingNoisyEventStream.listen((_) => systemPaused()))
+        ..add(
+          session.interruptionEventStream.listen((event) {
+            if (event.type == AudioInterruptionType.duck) return;
+            systemInterrupted(event.begin);
+          }),
+        );
+    } catch (error) {
+      debugPrint('Could not watch audio interruptions: $error');
+    }
+  }
+
+  @visibleForTesting
+  void markCurrentStarted() => _currentStarted = true;
+
+  @visibleForTesting
+  void systemPaused() {
+    _pausedByUser = true;
+    _stalledSince = null;
+    _broadcastPlaybackState();
+  }
+
+  @visibleForTesting
+  void systemInterrupted(bool begin) {
+    _interrupted = begin;
+    _stalledSince = null;
+  }
+
+  bool _disposed = false;
 
   final ja.AudioPlayer _player;
 
@@ -262,7 +302,12 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   /// el mismo.
   Future<QueuedTrack?> Function(String id)? refreshStalledTrack;
 
-  /// Tiempo que una pista de red puede pasar cargando antes de reintentar.
+  /// Dice si el telefono no tiene ninguna red. Entonces los reintentos esperan
+  /// en vez de gastarse.
+  Future<bool> Function()? isOffline;
+
+  /// Tiempo que una pista de red puede pasar sin recibir nada antes de
+  /// reintentar. Una red lenta que avanza no se interrumpe.
   final Duration stallTimeout;
 
   /// Tiempo que una pista puede quedarse en su final sin que iOS avise.
@@ -280,8 +325,27 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   int _stallRetries = 0;
   bool _reloading = false;
 
-  /// El usuario pauso: una pista en pausa no se considera atascada.
+  /// Cuando empezo la ultima recarga de la pista actual.
+  DateTime? _lastReloadAt;
+
+  /// Aunque siga avanzando, una carga asi de lenta se cambia por otro enlace.
+  Duration get _maxSlowLoad => stallTimeout * 6;
+
+  /// Lo ultimo que se vio descargado, y cuando aumento.
+  int _loadProgress = 0;
+  DateTime? _progressAt;
+
+  /// Cambia con cada carga; una carga reemplazada deja de tener efecto.
+  int _loadAttempt = 0;
+
+  /// El usuario pauso, o desconecto los auriculares: una pista en pausa no se
+  /// considera atascada ni vuelve a sonar sola.
   bool _pausedByUser = false;
+
+  /// Una llamada u otra app tiene el audio.
+  bool _interrupted = false;
+
+  bool get _staysPaused => _pausedByUser || _interrupted;
 
   void setSmoothTransitions(bool value) {
     _smoothTransitions = value;
@@ -360,6 +424,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     _fadeGeneration++;
     _fadeOutStarted = false;
     _pausedByUser = false;
+    _interrupted = false;
     _watchForStall(track);
     _startVolumeGuard();
     _setCurrent(track.toMediaItem());
@@ -373,7 +438,9 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     );
 
     // Un reintento por atasco reemplaza esta carga aunque siga en curso.
-    bool isCurrentLoad() => _isCurrentSource(generation) && _stallRetries == 0;
+    final attempt = ++_loadAttempt;
+    bool isCurrentLoad() =>
+        _isCurrentSource(generation) && attempt == _loadAttempt;
 
     try {
       final source = await _buildSource(track);
@@ -431,13 +498,35 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
             requestHeaders: track.requestHeaders,
             mimeType: track.mimeType,
             contentLength: track.contentLength,
+            videoId: track.id,
           )
         : url;
+    if (!track.proxyRemoteSource) {
+      offerRecentAudio(
+        videoId: track.id,
+        url: url,
+        requestHeaders: track.requestHeaders,
+        mimeType: track.mimeType,
+        contentLength: track.contentLength,
+      );
+    }
     return ja.AudioSource.uri(
       Uri.parse(playableUrl),
-      headers: track.proxyRemoteSource ? null : track.requestHeaders,
+      headers: track.proxyRemoteSource
+          ? null
+          : _directHeaders(playableUrl, track.requestHeaders),
       tag: item,
     );
+  }
+
+  /// Cabeceras para una URL que el reproductor abre sin el proxy.
+  ///
+  /// ExoPlayer no manda `Range` al abrir desde el principio, y sin ella YouTube
+  /// entrega a ~31 KB/s. En los saltos ExoPlayer la reemplaza por la suya.
+  Map<String, String> _directHeaders(String url, Map<String, String> headers) {
+    final host = Uri.parse(url).host;
+    if (!host.endsWith('.googlevideo.com')) return headers;
+    return {...headers, 'Range': 'bytes=0-'};
   }
 
   /// Pide la siguiente pista y la agrega detras de la actual.
@@ -689,7 +778,40 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     unawaited(_handleCompletion());
   }
 
+  /// Avisa una vez cuando la pista actual ya se escucho de verdad.
+  void Function(String id)? onListened;
+
+  /// Desde aqui una cancion cuenta como escuchada; en las cortas, la mitad.
+  static const _listenedAfter = Duration(seconds: 30);
+
+  String? _listeningId;
+  Duration _listened = Duration.zero;
+  Duration _lastListenedAt = Duration.zero;
+
+  /// Suma solo lo que sono: un salto hacia adelante no cuenta.
+  void _countListened(Duration position) {
+    final id = _currentId;
+    if (id == null) return;
+    if (_listeningId != id) {
+      _listeningId = id;
+      _listened = Duration.zero;
+      _lastListenedAt = position;
+      return;
+    }
+    final step = position - _lastListenedAt;
+    _lastListenedAt = position;
+    if (step <= Duration.zero || step > const Duration(seconds: 5)) return;
+    final half = _duration ~/ 2;
+    final enough = half > Duration.zero && half < _listenedAfter
+        ? half
+        : _listenedAfter;
+    if (_listened >= enough) return;
+    _listened += step;
+    if (_listened >= enough) onListened?.call(id);
+  }
+
   void _onPosition(Duration position) {
+    if (_player.playing) _countListened(position);
     _checkSilentEnd(position);
     // Con la siguiente pista encolada el paso es continuo; el fundido solo se
     // usa cuando el cambio depende de Dart.
@@ -712,9 +834,19 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     // debe detener el autoplay.
     if (!_currentStarted || _completionHandled) return;
     // Primero se intenta seguir desde donde iba con un enlace nuevo.
-    if (_canRefreshNetworkTrack && _stallRetries < maxStallRetries) {
-      unawaited(_retryStalled(_sourceGeneration));
-      return;
+    if (_canRefreshNetworkTrack) {
+      // La recarga recien hecha tambien fallo: reintentar al instante gastaria
+      // todos los intentos en un parpadeo de la red. La vigilancia de atascos
+      // vuelve a probar tras [stallTimeout].
+      final lastReload = _lastReloadAt;
+      if (lastReload != null &&
+          DateTime.now().difference(lastReload) < stallTimeout) {
+        return;
+      }
+      if (_stallRetries < maxStallRetries) {
+        unawaited(_retryStalled(_sourceGeneration));
+        return;
+      }
     }
     _cancelStallWatch();
     _completionHandled = true;
@@ -886,9 +1018,16 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> play() async {
     _pausedByUser = false;
+    _interrupted = false;
     _stalledSince = null;
     await _reclaimAudioSession();
     unawaited(_player.play());
+    // En pausa sin haber llegado a cargar: `play()` solo no la trae.
+    if (_networkTrack != null &&
+        _player.processingState == ja.ProcessingState.idle) {
+      _stallRetries = 0;
+      unawaited(_retryStalled(_sourceGeneration));
+    }
   }
 
   /// Vuelve a tomar la sesion de audio de iOS para la musica.
@@ -906,10 +1045,12 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> pause() {
+  Future<void> pause() async {
     _pausedByUser = true;
     _stalledSince = null;
-    return _player.pause();
+    await _player.pause();
+    // Si aun no sonaba, el reproductor no avisa de la pausa.
+    _broadcastPlaybackState();
   }
 
   /// Vigila que la pista de red [track] llegue a sonar; los archivos locales
@@ -932,6 +1073,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     _networkTrack = null;
     _stalledSince = null;
     _reloading = false;
+    _lastReloadAt = null;
   }
 
   void _checkStall(int generation) {
@@ -943,7 +1085,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     final state = _player.processingState;
     // Inactivo tambien cuenta: queda asi si la carga fallo.
     final waiting =
-        !_pausedByUser &&
+        !_staysPaused &&
         state != ja.ProcessingState.ready &&
         state != ja.ProcessingState.completed;
     if (!waiting) {
@@ -956,9 +1098,43 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       return;
     }
     final now = DateTime.now();
-    final since = _stalledSince ??= now;
-    if (now.difference(since) < stallTimeout) return;
+    final since = _stalledSince;
+    final progress = _downloadedSoFar();
+    if (since == null || progress > _loadProgress) _progressAt = now;
+    _loadProgress = progress;
+    if (since == null) {
+      _stalledSince = now;
+      return;
+    }
+    final idle = now.difference(_progressAt ?? since);
+    if (idle < stallTimeout && now.difference(since) < _maxSlowLoad) return;
     unawaited(_retryStalled(generation));
+  }
+
+  /// Medida de lo descargado de la pista actual: solo importa si aumenta. En
+  /// Apple cuentan los bytes del proxy; en Android, el bufer del reproductor.
+  int _downloadedSoFar() {
+    final sequence = _player.sequence;
+    final index = _player.currentIndex ?? 0;
+    final source = index < sequence.length ? sequence[index] : null;
+    final url = source is ja.UriAudioSource ? source.uri.toString() : null;
+    return remoteAudioBytesReceived(url) +
+        _player.bufferedPosition.inMilliseconds;
+  }
+
+  /// El telefono cambio de red: lo que estaba cargando empieza de nuevo por la
+  /// red actual, y lo que ya suena sigue con una pista siguiente renovada.
+  Future<void> handleNetworkChange() async {
+    final state = _player.processingState;
+    final loading =
+        _networkTrack != null &&
+        !_staysPaused &&
+        state != ja.ProcessingState.ready &&
+        state != ja.ProcessingState.completed;
+    if (!loading) return refreshQueuedNext();
+    if (_reloading) return;
+    _stallRetries = 0;
+    await _retryStalled(_sourceGeneration);
   }
 
   /// Si un fundido quedo cortado a medias, la cancion avanza sin oirse. Con
@@ -985,6 +1161,8 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     if (track == null || _reloading) return;
     // Solo se recarga la pista que suena, nunca una que ya termino.
     if (track.id != _currentId) return;
+    if (await _waitsForNetwork(generation)) return;
+    if (track.id != _currentId) return;
     if (_stallRetries >= maxStallRetries) {
       _cancelStallWatch();
       await _handlePlaybackError(
@@ -995,7 +1173,11 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       return;
     }
     _stallRetries++;
+    final attempt = ++_loadAttempt;
+    bool isCurrentLoad() =>
+        _isCurrentSource(generation) && attempt == _loadAttempt;
     _reloading = true;
+    _broadcastPlaybackState();
     final position = _player.position;
     debugPrint(
       'Audio stalled for ${track.id} at $position, '
@@ -1018,14 +1200,18 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
       _queuedNextId = null;
       _queuedNextTrack = null;
       final source = await _buildSource(next, isRetry: true);
-      if (!_isCurrentSource(generation)) return;
-      await _player
-          .setAudioSources([source], initialPosition: position)
-          .timeout(_reloadTimeout);
-      if (!_isCurrentSource(generation)) return;
+      if (!isCurrentLoad()) return;
+      // La carga no lleva limite propio: la vigilancia de atascos decide si
+      // avanza o hay que reemplazarla.
+      _reloading = false;
+      _stalledSince = null;
+      _lastReloadAt = DateTime.now();
+      await _player.setAudioSources([source], initialPosition: position);
+      if (!isCurrentLoad()) return;
       await _setFadeLevel(1);
+      if (!isCurrentLoad() || _staysPaused) return;
       await _reclaimAudioSession();
-      if (!_isCurrentSource(generation) || _pausedByUser) return;
+      if (!isCurrentLoad() || _staysPaused) return;
       unawaited(_player.play());
       unawaited(_queueNextTrack(_queueGeneration));
     } on ja.PlayerInterruptedException {
@@ -1033,11 +1219,33 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
     } catch (error) {
       debugPrint('Stalled track reload failed: $error');
     } finally {
-      if (_isCurrentSource(generation)) {
+      if (isCurrentLoad()) {
         _reloading = false;
         _stalledSince = null;
       }
     }
+  }
+
+  /// Sin red no se gasta un reintento: se vuelve a mirar mas tarde, y un
+  /// cambio de red reintenta de inmediato.
+  Future<bool> _waitsForNetwork(int generation) async {
+    final hook = isOffline;
+    if (hook == null) return false;
+    _reloading = true;
+    var offline = false;
+    try {
+      offline = await hook();
+    } catch (error) {
+      debugPrint('Could not check the network: $error');
+    }
+    if (!_isCurrentSource(generation)) return true;
+    _reloading = false;
+    if (offline) {
+      debugPrint('No network; $_currentId waits for it');
+      _stalledSince = null;
+      _broadcastPlaybackState();
+    }
+    return offline;
   }
 
   @override
@@ -1117,6 +1325,7 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
     _cancelStallWatch();
     _stopVolumeGuard();
     for (final subscription in _subscriptions) {
@@ -1135,6 +1344,13 @@ class FlowAudioHandler extends BaseAudioHandler with SeekHandler {
   void _broadcastPlaybackState() {
     final playing = _player.playing;
     final processingState = switch (_player.processingState) {
+      // Entre un fallo de red y su reintento el reproductor queda inactivo,
+      // pero la cancion sigue en camino: la interfaz debe mostrar la carga.
+      // En pausa se queda lista para reanudar.
+      ja.ProcessingState.idle when _networkTrack != null =>
+        _pausedByUser
+            ? AudioProcessingState.ready
+            : AudioProcessingState.loading,
       ja.ProcessingState.idle => AudioProcessingState.idle,
       ja.ProcessingState.loading => AudioProcessingState.loading,
       ja.ProcessingState.buffering => AudioProcessingState.buffering,

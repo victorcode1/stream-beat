@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flow_music/core/audio/recent_audio_io.dart';
 import 'package:flow_music/core/audio/remote_audio_proxy_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -62,6 +63,40 @@ void main() {
     client.close(force: true);
     await proxy.close();
     await upstreamServer.close(force: true);
+  });
+
+  test('keeps what the player receives, without asking for it again', () async {
+    final base = await Directory.systemTemp.createTemp('proxy_recent');
+    addTearDown(() => base.delete(recursive: true));
+    final recent = RecentAudioStore(baseDirectory: () async => base);
+    final capturing = RemoteAudioProxy(chunkBytes: 3, recentAudio: recent);
+    addTearDown(capturing.close);
+    final localUrl = await capturing.register(
+      url:
+          'http://${upstreamServer.address.address}:${upstreamServer.port}'
+          '/stream?c=IOS&itag=140&dur=0.0005',
+      mimeType: 'audio/mp4',
+      contentLength: audioBytes.length,
+      videoId: 'dQw4w9WgXcQ',
+    );
+
+    Future<void> ask(String range) async {
+      final request = await client.getUrl(Uri.parse(localUrl));
+      request.headers.set(HttpHeaders.rangeHeader, range);
+      await (await request.close()).drain<void>();
+    }
+
+    // El orden en que AVPlayer suele pedir: sonda, final y luego el resto.
+    await ask('bytes=0-1');
+    await ask('bytes=6-');
+    await ask('bytes=2-5');
+    final requested = queryRanges.length;
+    expect(await recent.find('dQw4w9WgXcQ'), isNull);
+
+    await recent.keepListened('dQw4w9WgXcQ', canDownload: () async => true);
+    final saved = await recent.find('dQw4w9WgXcQ');
+    expect(await File(saved!.filePath).readAsBytes(), audioBytes);
+    expect(queryRanges, hasLength(requested));
   });
 
   test(
@@ -168,6 +203,91 @@ void main() {
     expect(body, audioBytes.sublist(1));
   });
 
+  group('when the network cuts', () {
+    late HttpServer flaky;
+    late RemoteAudioProxy flakyProxy;
+    late List<String> ranges;
+
+    /// Sirve [respond] y devuelve el estado y los bytes que recibe AVPlayer.
+    Future<(int, List<int>, String)> play(
+      Future<void> Function(int call, int first, HttpRequest request) respond,
+    ) async {
+      ranges = [];
+      flaky = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      flakyProxy = RemoteAudioProxy(
+        responseTimeout: const Duration(milliseconds: 150),
+        idleTimeout: const Duration(milliseconds: 150),
+      );
+      addTearDown(() => flaky.close(force: true));
+      addTearDown(flakyProxy.close);
+      flaky.listen((request) {
+        final range = request.uri.queryParameters['range']!;
+        ranges.add(range);
+        final first = int.parse(range.split('-').first);
+        respond(ranges.length, first, request).ignore();
+      });
+      final url = await flakyProxy.register(
+        url: 'http://${flaky.address.address}:${flaky.port}/s?c=WEB',
+        mimeType: 'audio/mp4',
+        contentLength: audioBytes.length,
+      );
+      final request = await client.getUrl(Uri.parse(url));
+      request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-');
+      final response = await request.close();
+      final body = <int>[];
+      try {
+        await response.forEach(body.addAll);
+      } on HttpException {
+        // El proxy corto la respuesta.
+      }
+      return (response.statusCode, body, url);
+    }
+
+    Future<void> serve(int first, HttpRequest request, {int? stopAt}) async {
+      final response = request.response
+        ..bufferOutput = false
+        ..contentLength = audioBytes.length - first
+        ..add(audioBytes.sublist(first, stopAt));
+      await response.flush();
+      if (stopAt == null) await response.close();
+    }
+
+    test('continues from the last byte after a silent connection', () async {
+      final (status, body, url) = await play(
+        (call, first, request) =>
+            serve(first, request, stopAt: call == 1 ? 4 : null),
+      );
+      expect(status, HttpStatus.partialContent);
+      expect(body, audioBytes);
+      expect(ranges, ['0-9', '4-9']);
+      expect(flakyProxy.bytesReceived(url), audioBytes.length);
+    });
+
+    test('gives up when nothing else arrives', () async {
+      final (_, body, _) = await play((call, first, request) async {
+        if (call == 1) await serve(first, request, stopAt: 4);
+      });
+      expect(body, [0, 1, 2, 3]);
+      expect(ranges, ['0-9', '4-9', '4-9']);
+    });
+
+    test('does not insist on a rejected link', () async {
+      final (_, body, _) = await play((call, first, request) async {
+        if (call == 1) return serve(first, request, stopAt: 4);
+        request.response.statusCode = HttpStatus.forbidden;
+        await request.response.close();
+      });
+      expect(body, [0, 1, 2, 3]);
+      expect(ranges, ['0-9', '4-9']);
+    });
+
+    test('answers with an error when YouTube never responds', () async {
+      final (status, body, _) = await play((_, _, _) async {});
+      expect(status, HttpStatus.badGateway);
+      expect(body, isEmpty);
+    });
+  });
+
   test('keeps a real mp4 extension for muxed Apple playback', () async {
     final localUrl = await proxy.register(
       url:
@@ -198,7 +318,7 @@ void main() {
     expect(await statusOf(playingUrl), HttpStatus.ok);
 
     // Las fuentes viejas se descartan para no acumularlas sin limite.
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 8; i++) {
       await proxy.register(url: upstream('later-$i'), mimeType: 'audio/mp4');
     }
     expect(await statusOf(playingUrl), HttpStatus.notFound);

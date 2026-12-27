@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flow_music/core/connectivity/request_timeouts.dart';
 import 'package:flow_music/core/audio/mobile_audio_quality.dart';
+import 'package:flow_music/features/autoplay/data/shared_youtube_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -54,7 +57,8 @@ Future<String?> fetchVisionOsHlsUrl(
 }) async {
   final httpClient = client ?? http.Client();
   try {
-    final player = await _visionOsPlayer(httpClient, videoId);
+    final visitor = await _visitorFor(httpClient);
+    final player = await _visionOsPlayer(httpClient, videoId, visitor.id);
     return player == null ? null : parseHlsManifestUrl(player);
   } catch (error) {
     debugPrint('visionOS HLS failed for $videoId: $error');
@@ -68,8 +72,8 @@ Future<String?> fetchVisionOsHlsUrl(
 Future<Map<String, dynamic>?> _visionOsPlayer(
   http.Client client,
   String videoId,
+  String visitorData,
 ) async {
-  final visitorData = await _visitorData(client);
   final context = Map<String, dynamic>.of(
     youtubeVisionOsClient.payload['context']['client'] as Map<String, dynamic>,
   )..['visitorData'] = visitorData;
@@ -113,6 +117,9 @@ List<AudioOnlyStreamInfo> parseAudioFormats(
 
   final streams = <AudioOnlyStreamInfo>[];
   for (final format in formats.whereType<Map>()) {
+    // Los videos doblados traen una pista por idioma; solo sirve la original.
+    final track = format['audioTrack'];
+    if (track is Map && track['audioIsDefault'] == false) continue;
     final mime = format['mimeType'];
     final url = format['url'];
     final length = int.tryParse('${format['contentLength']}');
@@ -143,19 +150,131 @@ List<AudioOnlyStreamInfo> parseAudioFormats(
   return streams;
 }
 
-/// Audio de visionOS leido sin youtube_explode, para cuando su parser falla.
-Future<StreamManifest?> _visionOsAudioManifest(String videoId) async {
-  final client = http.Client();
+/// Titulo, autor y duracion que YouTube manda junto con los enlaces.
+class YoutubeSongDetails {
+  const YoutubeSongDetails({
+    required this.title,
+    required this.author,
+    this.duration,
+  });
+
+  final String title;
+  final String author;
+  final Duration? duration;
+}
+
+/// Enlaces de audio de un video y, si vinieron en la respuesta, sus datos.
+class YoutubePlayback {
+  const YoutubePlayback({required this.manifest, this.details});
+
+  final StreamManifest manifest;
+  final YoutubeSongDetails? details;
+}
+
+@visibleForTesting
+YoutubeSongDetails? parseSongDetails(Map<String, dynamic> playerResponse) {
+  final details = playerResponse['videoDetails'];
+  if (details is! Map) return null;
+  final title = details['title'];
+  if (title is! String || title.trim().isEmpty) return null;
+  final author = details['author'];
+  final seconds = int.tryParse('${details['lengthSeconds']}') ?? 0;
+  return YoutubeSongDetails(
+    title: title.trim(),
+    author: author is String ? author.trim() : '',
+    duration: seconds > 0 ? Duration(seconds: seconds) : null,
+  );
+}
+
+/// Visitantes distintos que se prueban antes de pasar al respaldo.
+const _maxVisitors = 3;
+
+/// Audio de visionOS pedido directo a `/player`, sin youtube_explode.
+///
+/// YouTube limita a algunos visitantes anonimos: les da enlaces que solo
+/// sirven el principio de la cancion y rechazan el resto con 403. Por eso el
+/// primer enlace de cada visitante se comprueba, y si falla se pide otro
+/// visitante. Con [verify] se comprueba aunque el visitante ya sirviera antes.
+/// Devuelve null si no hay audio que se pueda usar, y lanza el error si la red
+/// falla dos veces.
+Future<YoutubePlayback?> _directPlayback(
+  http.Client client,
+  String videoId, {
+  required bool verify,
+}) async {
   try {
-    final player = await _visionOsPlayer(client, videoId);
-    if (player == null) return null;
-    final audio = parseAudioFormats(videoId, player);
-    return audio.isEmpty ? null : StreamManifest(audio);
+    for (var attempt = 1; attempt <= _maxVisitors; attempt++) {
+      final visitor = await _visitorFor(client);
+      final player = await _visionOsPlayer(client, videoId, visitor.id);
+      if (player == null) return null;
+      final audio = parseAudioFormats(videoId, player);
+      if (audio.isEmpty) {
+        final status = player['playabilityStatus'];
+        final code = status is Map ? status['status'] : null;
+        final reason = status is Map ? status['reason'] : null;
+        debugPrint('visionOS gave no audio for $videoId: $code $reason');
+        // Con un visitante que ya sirvio, el problema es la cancion.
+        if (visitor.works && code != 'LOGIN_REQUIRED') return null;
+        visitor.rejected = true;
+        continue;
+      }
+      if (verify || !visitor.works) {
+        final accepted = await _servesWholeStream(client, audio.first);
+        if (accepted == false) {
+          debugPrint('YouTube visitor rejected for $videoId, try $attempt');
+          visitor.rejected = true;
+          continue;
+        }
+        if (accepted == true) visitor.works = true;
+      }
+      return YoutubePlayback(
+        manifest: StreamManifest(audio),
+        details: parseSongDetails(player),
+      );
+    }
+  } on TimeoutException {
+    rethrow;
+  } on http.ClientException {
+    rethrow;
   } catch (error) {
-    debugPrint('visionOS audio fallback failed for $videoId: $error');
+    debugPrint('visionOS direct audio failed for $videoId: $error');
+  }
+  return null;
+}
+
+/// [_directPlayback], repetido una vez si falla la red. El respaldo baja unas
+/// 20 veces mas: con la red asi tardaria minutos y tampoco llegaria.
+Future<YoutubePlayback?> _directPlaybackWithRetry(
+  http.Client client,
+  String videoId, {
+  required bool verify,
+}) async {
+  try {
+    return await _directPlayback(client, videoId, verify: verify);
+  } on Exception catch (error) {
+    debugPrint('visionOS audio for $videoId hit a network error: $error');
+    return _directPlayback(client, videoId, verify: verify);
+  }
+}
+
+/// Pide los dos ultimos bytes de [stream]: los enlaces limitados aceptan el
+/// principio (y un `HEAD`), pero no el final.
+///
+/// Devuelve null si la red no respondio a tiempo: no prueba nada contra el
+/// enlace, y el respaldo (que baja mucho mas) empeoraria una red lenta.
+Future<bool?> _servesWholeStream(
+  http.Client client,
+  AudioOnlyStreamInfo stream,
+) async {
+  final last = stream.size.totalBytes - 1;
+  final separator = stream.url.hasQuery ? '&' : '?';
+  final range = 'range=${last > 0 ? last - 1 : 0}-$last';
+  final url = Uri.parse('${stream.url}$separator$range');
+  try {
+    final response = await client.get(url).timeout(const Duration(seconds: 4));
+    return response.statusCode < 400;
+  } on Exception {
     return null;
-  } finally {
-    client.close();
   }
 }
 
@@ -170,45 +289,90 @@ String? parseHlsManifestUrl(Map<String, dynamic> playerResponse) {
   return url is String && url.isNotEmpty ? url : null;
 }
 
-String? _cachedVisitorData;
-
 /// Identificador de visitante anonimo; sin el, YouTube responde
 /// LOGIN_REQUIRED. Es el mismo que usa youtube_explode.
-Future<String> _visitorData(http.Client client) async {
-  final cached = _cachedVisitorData;
-  if (cached != null) return cached;
+class _Visitor {
+  _Visitor(this.id);
+
+  final String id;
+
+  /// Un enlace suyo sirvio la cancion completa.
+  bool works = false;
+
+  /// YouTube lo limita: el siguiente pedido busca otro.
+  bool rejected = false;
+}
+
+Future<_Visitor>? _visitorRequest;
+
+/// Visitante de la sesion. Las peticiones simultaneas comparten una sola
+/// descarga; un fallo o un visitante rechazado no quedan guardados.
+Future<_Visitor> _visitorFor(http.Client client) async {
+  while (true) {
+    final request = _visitorRequest ??= _fetchVisitorData(
+      client,
+    ).then(_Visitor.new);
+    try {
+      final visitor = await request;
+      if (!visitor.rejected) return visitor;
+    } catch (_) {
+      if (identical(_visitorRequest, request)) _visitorRequest = null;
+      rethrow;
+    }
+    if (identical(_visitorRequest, request)) _visitorRequest = null;
+  }
+}
+
+@visibleForTesting
+void resetVisitorData() => _visitorRequest = null;
+
+Future<String> _fetchVisitorData(http.Client client) async {
   final response = await client
       .get(
         Uri.parse('https://www.youtube.com/sw.js_data'),
         headers: const {'User-Agent': _visionOsUserAgent},
       )
-      .timeout(const Duration(seconds: 10));
+      .timeout(requestTimeout);
   var body = response.body;
   if (body.startsWith(")]}'")) body = body.substring(4);
   final data = jsonDecode(body) as List<dynamic>;
-  return _cachedVisitorData = data[0][2][0][0][13] as String;
+  return data[0][2][0][0][13] as String;
 }
 
-/// Manifiesto para reproducir o descargar el audio de [videoId].
+/// Enlaces y datos para reproducir o descargar el audio de [videoId].
 ///
-/// Prueba primero el cliente de visionOS y, si no trae audio, vuelve a los
-/// clientes por defecto de youtube_explode.
-Future<StreamManifest> getPlaybackManifest(
+/// Primero pregunta directo a `/player` (~17 KB). `youtube_explode` baja antes
+/// la pagina completa del video (~345 KB, y procesarla traba la interfaz), asi
+/// que solo queda de respaldo: con el cliente de visionOS y luego con los suyos.
+/// El respaldo es para cuando YouTube rechaza el pedido, no para una red caida.
+///
+/// [verify] comprueba siempre que el enlace sirva la cancion completa; cuesta
+/// un viaje de red mas, asi que se usa al reintentar y no al tocar una cancion.
+Future<YoutubePlayback> loadYoutubePlayback(
   StreamClient streams,
-  String videoId,
-) async {
+  String videoId, {
+  bool verify = false,
+  http.Client? client,
+}) async {
+  final direct = await _directPlaybackWithRetry(
+    client ?? sharedYoutubeHttpClient,
+    videoId,
+    verify: verify,
+  );
+  if (direct != null) return direct;
   try {
-    final manifest = await streams.getManifest(
-      videoId,
-      ytClients: [youtubeVisionOsClient],
-    );
-    if (manifest.audioOnly.isNotEmpty) return manifest;
+    final manifest = await streams
+        .getManifest(videoId, ytClients: [youtubeVisionOsClient])
+        .timeout(youtubePageTimeout);
+    if (manifest.audioOnly.isNotEmpty) {
+      return YoutubePlayback(manifest: manifest);
+    }
   } catch (error) {
     debugPrint('visionOS manifest failed for $videoId: $error');
-    final fallback = await _visionOsAudioManifest(videoId);
-    if (fallback != null) return fallback;
   }
-  return streams.getManifest(videoId);
+  return YoutubePlayback(
+    manifest: await streams.getManifest(videoId).timeout(youtubePageTimeout),
+  );
 }
 
 /// Selects a YouTube stream that the current platform can actually consume.

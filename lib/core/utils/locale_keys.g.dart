@@ -127,6 +127,7 @@ abstract class LocaleKeys {
   static const error = 'error';
   static const retry = 'retry';
   static const slow_audio_loading = 'slow_audio_loading';
+  static const song_playback_failed = 'song_playback_failed';
   static const no_internet = 'no_internet';
   static const no_id_song = 'no_id_song';
   static const configure_source = 'configure_source';
@@ -278,7 +279,8 @@ abstract class LocaleKeys {
   static const audio_quality_low = 'audio_quality_low';
   static const storage_manager = 'storage_manager';
   static const storage_manager_subtitle = 'storage_manager_subtitle';
-  static const autoplay_cache = 'autoplay_cache';
+  static const recent_audio = 'recent_audio';
+  static const app_cache = 'app_cache';
   static const total_storage = 'total_storage';
   static const smart_downloaded = 'smart_downloaded';
   static const smart_favorites = 'smart_favorites';

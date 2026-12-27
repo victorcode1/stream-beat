@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flow_music/core/audio/mobile_audio_quality.dart';
+import 'package:flow_music/core/connectivity/network_change_watcher.dart';
 import 'package:flow_music/features/autoplay/data/autoplay_resolver.dart';
 import 'package:flow_music/features/autoplay/data/mix_playlist_repository.dart';
 import 'package:flow_music/features/autoplay/data/related_tracks_repository.dart';
 import 'package:flow_music/features/autoplay/data/resolved_audio.dart';
+import 'package:flow_music/features/autoplay/data/usable_recent_audio.dart';
 import 'package:flow_music/features/search/data/models/youtube_search_suggestion.dart';
 import 'package:flow_music/features/search/data/repositories/song_title_normalizer.dart';
 import 'package:flow_music/features/search/data/repositories/youtube_suggestions_repository.dart';
@@ -110,8 +112,28 @@ final autoplayMixPageLoaderProvider = Provider<AutoplayMixPageLoader>((ref) {
 
 final autoplayAudioResolverProvider = Provider<AutoplayAudioResolver>((ref) {
   final quality = ref.read(mobileAudioQualityProvider(MobileAudioSource.music));
-  return (suggestion) async =>
-      resolveAudioFor(suggestion, bitrateBudget: await quality.bitrateBudget());
+  return (suggestion) async {
+    // Una cancion guardada no necesita enlace ni gasta datos.
+    final saved = await usableRecentAudio(
+      suggestion.videoId,
+      ref.read(connectionTypesProvider),
+    );
+    if (saved != null) {
+      return ResolvedAudio(
+        suggestion: suggestion,
+        audioUrl: '',
+        cacheFilePath: saved.filePath,
+        title: suggestion.displayText,
+        author: suggestion.channelTitle,
+        thumbnailUrl: suggestion.thumbnailUrl,
+        duration: suggestion.duration ?? saved.duration,
+      );
+    }
+    return resolveAudioFor(
+      suggestion,
+      bitrateBudget: await quality.bitrateBudget(),
+    );
+  };
 });
 
 class AutoplayQueueState {
@@ -206,6 +228,16 @@ class AutoplayQueueState {
 
 const Object _noChange = Object();
 
+/// Canciones que siguen a una lista cerrada y se piden cuando ya suena la
+/// elegida, para no quitarle conexion.
+class CollectionContinuation {
+  const CollectionContinuation({required this.id, required this.songs});
+
+  /// Origen de las canciones (p. ej. el id del artista).
+  final String id;
+  final Stream<List<YouTubeSearchSuggestion>> Function() songs;
+}
+
 class NextTrack {
   const NextTrack({required this.suggestion, this.resolved});
 
@@ -233,6 +265,9 @@ class AutoplayQueueController extends _$AutoplayQueueController {
   /// El modo aleatorio sigue activo al cambiar de lista durante la sesion.
   bool _shuffle = false;
   List<YouTubeSearchSuggestion>? _orderBeforeShuffle;
+
+  CollectionContinuation? _continuation;
+  StreamSubscription<List<YouTubeSearchSuggestion>>? _continuationSongs;
 
   /// Techo vigente de la cola visible. Sube por pasos cuando el usuario pide
   /// ver mas (scroll hasta el final de la lista).
@@ -270,13 +305,20 @@ class AutoplayQueueController extends _$AutoplayQueueController {
 
   @override
   AutoplayQueueState build() {
-    ref.onDispose(() => _refillRetryTimer?.cancel());
+    ref.onDispose(() {
+      _refillRetryTimer?.cancel();
+      _stopContinuation();
+    });
     return AutoplayQueueState.empty;
   }
 
   /// Replace the queue with [results], centring on [selectedIndex] as the
   /// currently-playing track and start prefetching its successors.
   List<YouTubeSearchSuggestion> _collection = const [];
+
+  /// Ids de la lista tal como se encolo, antes de barajarla, alargarla o
+  /// quitarle canciones.
+  List<String> _enqueuedIds = const [];
 
   void enqueue(
     List<YouTubeSearchSuggestion> results,
@@ -297,6 +339,7 @@ class AutoplayQueueController extends _$AutoplayQueueController {
 
     if (collection) {
       state = AutoplayQueueState.empty;
+      _enqueuedIds = [for (final song in results) song.videoId];
       _collection = List.unmodifiable(
         results.where((song) => song.videoId.isNotEmpty),
       );
@@ -345,6 +388,80 @@ class AutoplayQueueController extends _$AutoplayQueueController {
 
     _pumpPrefetch();
     unawaited(_startQueueSources(_queueGeneration));
+  }
+
+  /// Alarga la lista cerrada vigente con [continuation], segun vayan llegando
+  /// sus canciones. Otra cola la descarta.
+  void continueCollection(CollectionContinuation continuation) {
+    if (!state.isCollection) return;
+    _stopContinuation();
+    _continuation = continuation;
+    _pumpPrefetch();
+  }
+
+  /// Si la cola vigente salio de [songs] y se alarga con el origen
+  /// [continuationId].
+  bool isCollectionOf(
+    List<YouTubeSearchSuggestion> songs, {
+    String? continuationId,
+  }) =>
+      state.isCollection &&
+      _continuation?.id == continuationId &&
+      listEquals(_enqueuedIds, [for (final song in songs) song.videoId]);
+
+  void _startContinuation() {
+    final continuation = _continuation;
+    if (continuation == null || _continuationSongs != null) return;
+    _continuationSongs = continuation.songs().listen(
+      _appendToCollection,
+      onError: (Object error) {
+        debugPrint('Collection ${continuation.id} stopped growing: $error');
+        _continuationFailed = true;
+      },
+    );
+  }
+
+  /// La continuacion quedo a medias; se retoma al cambiar de red.
+  bool _continuationFailed = false;
+
+  void _stopContinuation() {
+    _continuationFailed = false;
+    unawaited(_continuationSongs?.cancel());
+    _continuationSongs = null;
+    _continuation = null;
+  }
+
+  void _appendToCollection(List<YouTubeSearchSuggestion> songs) {
+    if (!state.isCollection) return;
+    final known = {for (final song in _collection) song.videoId, ''};
+    final fresh = [
+      for (final song in songs)
+        if (known.add(song.videoId)) song,
+    ];
+    if (fresh.isEmpty) return;
+    final original = _orderBeforeShuffle;
+    if (original != null) _orderBeforeShuffle = [...original, ...fresh];
+    state = state.copyWith(
+      upcoming: _shuffle
+          ? _mixIntoUpcoming(fresh)
+          : [...state.upcoming, ...fresh],
+    );
+    _syncCollectionOrder();
+    _pumpPrefetch();
+  }
+
+  /// Reparte [fresh] al azar entre las pendientes. La siguiente no cambia: el
+  /// reproductor ya la tiene preparada.
+  List<YouTubeSearchSuggestion> _mixIntoUpcoming(
+    List<YouTubeSearchSuggestion> fresh,
+  ) {
+    final random = Random();
+    final mixed = [...state.upcoming];
+    final first = mixed.isEmpty ? 0 : 1;
+    for (final song in fresh) {
+      mixed.insert(first + random.nextInt(mixed.length - first + 1), song);
+    }
+    return mixed;
   }
 
   NextTrack _selectCollectionTrack(int index) {
@@ -554,6 +671,7 @@ class AutoplayQueueController extends _$AutoplayQueueController {
   }
 
   void clearUpcoming() {
+    _stopContinuation();
     state = state.copyWith(upcoming: const []);
     _syncCollectionOrder();
     _pruneResolvedEntries();
@@ -580,6 +698,9 @@ class AutoplayQueueController extends _$AutoplayQueueController {
       _restoreOrder();
     }
   }
+
+  /// Deja activo el modo aleatorio para la proxima lista que se encole.
+  void shuffleNextQueue() => _shuffle = true;
 
   /// Baraja (Fisher-Yates) las pistas pendientes conservando la actual. En
   /// una lista cerrada entran tambien las ya escuchadas, porque vuelven a
@@ -660,7 +781,9 @@ class AutoplayQueueController extends _$AutoplayQueueController {
   }
 
   void _beginNewQueue() {
+    _stopContinuation();
     _collection = const [];
+    _enqueuedIds = const [];
     _orderBeforeShuffle = null;
     _queueGeneration++;
     _refillFailures = 0;
@@ -668,6 +791,7 @@ class AutoplayQueueController extends _$AutoplayQueueController {
     _refillRetryTimer?.cancel();
     _refillRetryTimer = null;
     _refillFuture = null;
+    _heldSources = null;
     _anchor = null;
     _usedRefillQueries.clear();
     _usedRelatedSeeds.clear();
@@ -682,8 +806,9 @@ class AutoplayQueueController extends _$AutoplayQueueController {
   Future<void> _maintainQueueBuffer({bool force = false}) {
     if (!ref.mounted || state.isCollection) return Future.value();
     if (state.current == null) return Future.value();
-    if (!force && state.upcoming.length > _queueRefillThreshold) {
-      return Future.value();
+    if (!force) {
+      if (state.upcoming.length > _queueRefillThreshold) return Future.value();
+      if (_holdSources(_maintainQueueBuffer)) return Future.value();
     }
 
     final activeRefill = _refillFuture;
@@ -745,6 +870,9 @@ class AutoplayQueueController extends _$AutoplayQueueController {
   /// la cancion tocada y despues deja que el relleno normal complete lo que
   /// falte (o lo cubra todo, si el mix no respondio).
   Future<void> _startQueueSources(int generation) async {
+    if (!_isCurrentQueue(generation)) return;
+    if (_holdSources(() => _startQueueSources(generation))) return;
+
     // Con lista detras hay que adelantar la radio a mano: el relleno normal no
     // se dispara hasta que la cola baja del umbral, y hasta entonces la
     // siguiente cancion saldria de los resultados de busqueda (covers,
@@ -947,7 +1075,7 @@ class AutoplayQueueController extends _$AutoplayQueueController {
     _refillRetryTimer = Timer(delay, () {
       _refillRetryTimer = null;
       if (!_isCurrentQueue(generation)) return;
-      unawaited(_maintainQueueBuffer(force: true));
+      unawaited(_maintainQueueBuffer());
     });
   }
 
@@ -988,7 +1116,61 @@ class AutoplayQueueController extends _$AutoplayQueueController {
   /// cuando el usuario nunca llega a escuchar esas canciones. La URL resuelta
   /// basta para que la siguiente pista empiece a transmitir rapidamente.
   void _pumpPrefetch() {
+    if (!_canLoadAhead) return;
+    _startContinuation();
     _pumpResolves();
+  }
+
+  /// Dice si la pista actual ya cargo y se puede precargar lo que sigue. Con
+  /// datos moviles, precargar antes le quita ancho de banda a la cancion que
+  /// el usuario acaba de tocar. Sin este hook se precarga siempre.
+  bool Function(String currentId)? canPrefetch;
+
+  bool get _canLoadAhead {
+    final currentId = state.current?.videoId;
+    return currentId != null && canPrefetch?.call(currentId) != false;
+  }
+
+  /// Busqueda de mas canciones que espera a que cargue la actual.
+  Future<void> Function()? _heldSources;
+
+  /// Deja [load] en espera si la pista actual aun no cargo. Las listas pesan
+  /// cientos de KB: con una red lenta la dejarian sin sonar.
+  bool _holdSources(Future<void> Function() load) {
+    if (_canLoadAhead) return false;
+    _heldSources ??= load;
+    return true;
+  }
+
+  /// Cambia al olvidar los enlaces: los que se pidieron antes no se guardan.
+  int _linkEpoch = 0;
+
+  /// Olvida los enlaces precargados y los fallos al cambiar de red: YouTube
+  /// los firma para la conexion que los pidio. Las copias en disco se quedan.
+  void forgetNetworkLinks() {
+    _linkEpoch++;
+    if (_continuationFailed) {
+      _continuationFailed = false;
+      unawaited(_continuationSongs?.cancel());
+      _continuationSongs = null;
+    }
+    _resolveFailed.clear();
+    state = state.copyWith(
+      resolved: Map.fromEntries(
+        state.resolved.entries.where(
+          (entry) => entry.value.cacheFilePath?.isNotEmpty ?? false,
+        ),
+      ),
+    );
+  }
+
+  /// Reanuda la precarga que [canPrefetch] tenia en espera.
+  void resumePrefetch() {
+    if (!_canLoadAhead) return;
+    _pumpPrefetch();
+    final held = _heldSources;
+    _heldSources = null;
+    if (held != null) unawaited(held());
   }
 
   void _pumpResolves() {
@@ -1011,6 +1193,7 @@ class AutoplayQueueController extends _$AutoplayQueueController {
 
   Future<void> _resolve(YouTubeSearchSuggestion suggestion) async {
     final generation = _queueGeneration;
+    final epoch = _linkEpoch;
     final id = suggestion.videoId;
     state = state.copyWith(inFlight: {...state.inFlight, id});
 
@@ -1020,6 +1203,12 @@ class AutoplayQueueController extends _$AutoplayQueueController {
     final snapshot = state;
     final relevant = _isStillRelevant(snapshot, id);
     final inFlightAfterResolve = {...snapshot.inFlight}..remove(id);
+
+    if (epoch != _linkEpoch) {
+      state = snapshot.copyWith(inFlight: inFlightAfterResolve);
+      _pumpPrefetch();
+      return;
+    }
 
     if (!relevant || resolved == null) {
       state = snapshot.copyWith(inFlight: inFlightAfterResolve);

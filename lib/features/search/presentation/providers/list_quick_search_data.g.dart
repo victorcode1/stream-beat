@@ -51,7 +51,7 @@ final class SearchDataReqProvider
   }
 }
 
-String _$searchDataReqHash() => r'8dfd8ff37cbc3e46c875db01593e46cd95270ba7';
+String _$searchDataReqHash() => r'abd607d9c42b365c8a16238bd8fd5605187456ba';
 
 final class SearchDataReqFamily extends $Family
     with
