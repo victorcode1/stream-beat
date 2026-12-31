@@ -14,9 +14,6 @@ import 'youtube_embed_view_stub.dart'
 class ModernPlayerWideLayout extends StatelessWidget {
   final ThemeData theme;
   final bool isDark;
-  final bool showBackground;
-  final Gradient? backgroundGradient;
-  final Color? backgroundColor;
   final bool isLoading;
 
   /// La pista nueva se esta abriendo, pero ya hay caratula que mostrar: se
@@ -47,9 +44,6 @@ class ModernPlayerWideLayout extends StatelessWidget {
     super.key,
     required this.theme,
     required this.isDark,
-    this.showBackground = true,
-    this.backgroundGradient,
-    this.backgroundColor,
     required this.isLoading,
     this.isBusy = false,
     this.trackKey = '',
@@ -67,68 +61,45 @@ class ModernPlayerWideLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = theme.colorScheme;
-    // Fondo inmersivo del mockup StreamBeat: base oscura con un resplandor
-    // radial del color de marca arriba y otro tenue abajo.
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: showBackground ? backgroundGradient : null,
-        color: showBackground ? backgroundColor ?? colors.surface : null,
-      ),
-      child: Stack(
-        children: [
-          if (showBackground)
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0, -1.1),
-                    radius: 1.1,
-                    colors: [
-                      colors.primary.withValues(alpha: isDark ? 0.26 : 0.12),
-                      colors.primary.withValues(alpha: isDark ? 0.08 : 0.04),
-                      Colors.transparent,
-                    ],
-                    stops: const [0, 0.4, 1],
-                  ),
-                ),
-              ),
-            ),
-          if (isLoading)
-            Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(
-                    color: colors.primary,
-                    strokeWidth: 3,
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    LocaleKeys.loading.tr(),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ],
-              ),
-            )
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    // Sin fondo propio: el de la app cubre toda la ventana, tambien la barra
+    // superior. Pintar otro aqui dejaba un corte justo debajo de ella.
+    return Stack(
+      children: [
+        if (isLoading)
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(child: _buildNowPlaying(context)),
-                if (sideRail != null && webEmbedVideoId == null)
-                  SizedBox(
-                    width: FlowDesktopTheme.sideRailWidth,
-                    child: Material(
-                      color: colors.surfaceContainerLowest.withValues(
-                        alpha: isDark ? 0.27 : 0.55,
-                      ),
-                      child: sideRail,
-                    ),
-                  ),
+                CircularProgressIndicator(
+                  color: colors.primary,
+                  strokeWidth: 3,
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  LocaleKeys.loading.tr(),
+                  style: theme.textTheme.titleMedium,
+                ),
               ],
             ),
-        ],
-      ),
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _buildNowPlaying(context)),
+              if (sideRail != null && webEmbedVideoId == null)
+                SizedBox(
+                  width: FlowDesktopTheme.sideRailWidth,
+                  child: Material(
+                    color: colors.surfaceContainerLowest.withValues(
+                      alpha: isDark ? 0.27 : 0.55,
+                    ),
+                    child: sideRail,
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 

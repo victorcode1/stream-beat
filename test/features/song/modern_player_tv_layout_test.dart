@@ -1,6 +1,7 @@
 import 'package:flow_music/features/song/presentation/widgets/modern_player_controls.dart';
 import 'package:flow_music/features/song/presentation/widgets/modern_player_wide_layout.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -86,4 +87,44 @@ void main() {
       expect(rect.bottom, lessThanOrEqualTo(_tvPlayerArea.height));
     });
   }
+
+  testWidgets('el reproductor no tapa el fondo de la app', (tester) async {
+    const background = Color(0xFF123456);
+    const size = Size(1200, 760);
+    final theme = ThemeData.dark();
+    final boundary = GlobalKey();
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: RepaintBoundary(
+          key: boundary,
+          child: ColoredBox(
+            color: background,
+            child: ModernPlayerWideLayout(
+              theme: theme,
+              isDark: true,
+              isLoading: false,
+              controls: const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final render =
+        boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final pixels = await tester.runAsync(() async {
+      final image = await render.toImage();
+      final data = await image.toByteData();
+      image.dispose();
+      return data!;
+    });
+    // Junto al borde de arriba, al centro, donde se notaba el corte.
+    final offset = (2 * size.width + size.width / 2).toInt() * 4;
+    expect(pixels!.getUint32(offset), 0x123456FF);
+  });
 }

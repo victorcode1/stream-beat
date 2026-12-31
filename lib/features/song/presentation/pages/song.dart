@@ -176,7 +176,6 @@ class _ScreenPlayState extends ConsumerState<ScreenPlay>
         children: [
           Expanded(
             child: ModernPlayerWidget(
-              useSharedBackground: !widget.standalone,
               audioPlayer: controller.audioPlayer,
               videoController: controller.videoPlayerController,
               webEmbedVideoId: controller.webEmbedVideoId,
