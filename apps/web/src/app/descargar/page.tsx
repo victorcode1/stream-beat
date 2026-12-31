@@ -5,8 +5,8 @@ import { Faq } from "@/components/faq";
 import { pageMetadata } from "@/lib/metadata";
 import { site } from "@/lib/site";
 export const metadata = pageMetadata(
-  "Descargar para Windows, macOS, iPhone, iPad y Android",
-  "Descarga los instaladores de StreamBeat Radio y StreamBeat Music para Windows y Mac, o instala la edición de radio desde App Store o Google Play.",
+  "Descargar para Windows, Linux, macOS, iPhone, iPad y Android",
+  "Descarga los instaladores de StreamBeat Radio y StreamBeat Music para Windows, Linux y Mac, o instala la edición de radio desde App Store o Google Play.",
   "/descargar",
 );
 export default function DownloadPage() {
@@ -62,6 +62,13 @@ export default function DownloadPage() {
         instructions="macOS 12 o posterior. Compatible con Apple Silicon e Intel. Abre el DMG y arrastra la app a Aplicaciones."
         fileType=".dmg"
         editions={site.macDownloads}
+      />
+      <DirectDownloads
+        id="linux"
+        title="Descarga directa para Linux"
+        instructions="Ubuntu 22.04, Debian 12, Linux Mint 21 o posteriores, de 64 bits (x86_64). Instala el paquete descargado con «sudo apt install ./StreamBeat-*.deb»."
+        fileType=".deb"
+        editions={site.linuxDownloads}
       />
       <Faq />
     </>

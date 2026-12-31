@@ -13,6 +13,8 @@ export function DownloadSection() {
         <p>
           <Link href="/descargar#windows">Descargar para Windows</Link>
           {" · "}
+          <Link href="/descargar#linux">Descargar para Linux</Link>
+          {" · "}
           <Link href="/descargar#macos">Descargar para Mac</Link>
         </p>
       </div>

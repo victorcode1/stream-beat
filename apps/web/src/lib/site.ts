@@ -45,6 +45,23 @@ export const site = {
       url: "https://github.com/victorcode1/stream-beat/releases/download/music-windows-v0.1.6-20/StreamBeat-Music-0.1.6-20-Windows.exe",
     },
   ],
+  linuxDownloads: [
+    {
+      name: "StreamBeat Radio",
+      branch: "radio",
+      version: "1.1.28 (41)",
+      description: "Emisoras en vivo, mapa mundial y favoritos.",
+      url: "https://github.com/victorcode1/stream-beat/releases/download/radio-linux-v1.1.28-41/StreamBeat-Radio-1.1.28-41-Linux.deb",
+    },
+    {
+      name: "StreamBeat Music",
+      branch: "main",
+      version: "0.1.6 (20)",
+      description:
+        "Búsqueda y reproducción de música, además de radio en vivo.",
+      url: "https://github.com/victorcode1/stream-beat/releases/download/music-linux-v0.1.6-20/StreamBeat-Music-0.1.6-20-Linux.deb",
+    },
+  ],
   privacy: "https://victorcode1.github.io/stream-beat/privacy/",
   support: "https://github.com/victorcode1/stream-beat/issues",
   broadcasters: "https://victorcode1.github.io/stream-beat/broadcasters/",
