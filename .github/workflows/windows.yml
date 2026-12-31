@@ -61,6 +61,10 @@ jobs:
           cache: true
       # El servidor no tiene tarjeta de sonido: instala una virtual.
       - uses: LABSN/sound-ci-helpers@55846af113d30a2e6aa99be178b41a59ea92c759
+      # Windows 10 y 11 ya lo traen; el servidor lo necesita para abrir videos.
+      - name: Instalar Media Foundation
+        shell: pwsh
+        run: Install-WindowsFeature Server-Media-Foundation | Format-List
       - name: Compilar la prueba de sonido
         run: flutter build windows --release -t tool/windows_playback_check.dart
       - name: Comprobar que suena
@@ -72,8 +76,6 @@ jobs:
             -RedirectStandardOutput "$env:RUNNER_TEMP\salida.txt"
           $finished = $app.WaitForExit(240000)
           if (Test-Path $report) { Get-Content $report }
-          Get-Content "$env:RUNNER_TEMP\salida.txt" -Tail 60
-          Get-CimInstance Win32_VideoController | Format-Table Name, DriverVersion
-          Get-WindowsFeature *Media* | Format-Table Name, InstallState
+          Select-String 'video_player_win' "$env:RUNNER_TEMP\salida.txt" | ForEach-Object Line
           if (-not $finished) { $app.Kill(); throw 'La prueba no termino.' }
           if ($app.ExitCode -ne 0) { throw "La prueba fallo ($($app.ExitCode))." }
