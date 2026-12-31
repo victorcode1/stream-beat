@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flow_music/core/utils/app_data_path.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 /// Archivo con los mensajes de diagnostico de la app (`debugPrint`).
 ///
@@ -22,8 +22,7 @@ Timer? _flushTimer;
 Future<void> startPlaybackLog() async {
   if (_file != null) return;
   try {
-    final directory = await getApplicationDocumentsDirectory();
-    final file = File('${directory.path}/$playbackLogFileName');
+    final file = File('${await appDataPath()}/$playbackLogFileName');
     await _trim(file);
     _file = file;
   } catch (error) {

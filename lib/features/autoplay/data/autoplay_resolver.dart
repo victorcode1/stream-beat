@@ -99,6 +99,7 @@ bool get _prefersMuxedStream =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.android);
 
 bool get _isApplePlatform =>

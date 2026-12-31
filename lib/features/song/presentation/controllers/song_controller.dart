@@ -60,12 +60,19 @@ bool get _prefersMuxedStream =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.android);
 
 bool get _isApplePlatform =>
     !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS);
+
+/// AVPlayer y el motor de Windows abren las canciones por el proxy local, que
+/// pide a YouTube los tramos con las cabeceras y tamanos que acepta.
+bool get _usesAudioProxy =>
+    _isApplePlatform ||
+    (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows);
 
 class _PipedStreamInfo {
   const _PipedStreamInfo({
@@ -475,7 +482,7 @@ class SongController extends ChangeNotifier {
       url: resolved.audioUrl,
       mimeType: resolved.mimeType,
       requestHeaders: resolved.requestHeaders,
-      proxyRemoteSource: _isApplePlatform,
+      proxyRemoteSource: _usesAudioProxy,
       contentLength: rangeEnd == null ? null : rangeEnd + 1,
     );
   }
@@ -559,7 +566,7 @@ class SongController extends ChangeNotifier {
       url: stream.url.toString(),
       mimeType: '${stream.codec.type}/${stream.codec.subtype}',
       requestHeaders: YoutubeHttpClient.defaultHeaders,
-      proxyRemoteSource: _isApplePlatform,
+      proxyRemoteSource: _usesAudioProxy,
       contentLength: stream.size.totalBytes,
     );
   }
@@ -699,7 +706,7 @@ class SongController extends ChangeNotifier {
           mimeType: resolved.mimeType,
           canonicalDuration: resolved.duration,
           requestHeaders: resolved.requestHeaders,
-          proxyRemoteSource: _isApplePlatform,
+          proxyRemoteSource: _usesAudioProxy,
           sourceContentLength: resolved.rangeEnd == null
               ? null
               : resolved.rangeEnd! + 1,
@@ -847,7 +854,7 @@ class SongController extends ChangeNotifier {
           mimeType: audioMimeType,
           canonicalDuration: canonicalDuration,
           requestHeaders: YoutubeHttpClient.defaultHeaders,
-          proxyRemoteSource: _isApplePlatform,
+          proxyRemoteSource: _usesAudioProxy,
           sourceContentLength: playbackStream.size.totalBytes,
         );
         if (!_isCurrentPlaybackRequest(generation)) return;
@@ -1642,7 +1649,7 @@ class SongController extends ChangeNotifier {
         mimeType: streamInfo.audioMimeType,
         canonicalDuration: canonicalDuration,
         requestHeaders: YoutubeHttpClient.defaultHeaders,
-        proxyRemoteSource: _isApplePlatform,
+        proxyRemoteSource: _usesAudioProxy,
       );
       return _isCurrentPlaybackRequest(generation);
     } catch (error, stackTrace) {

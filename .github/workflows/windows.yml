@@ -1,0 +1,75 @@
+# Compila, prueba y empaqueta StreamBeat para Windows. Solo se lanza a mano (o
+# desde el skill de deploy) y no publica nada: deja el instalador como artefacto.
+name: Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Rama que se compila
+        type: choice
+        options: [main, radio]
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.edition }}
+          path: app
+      # El instalador y sus pruebas viven en main y sirven a las dos ramas.
+      - uses: actions/checkout@v7
+        with:
+          path: tools
+          sparse-checkout: windows/installer
+      - uses: subosito/flutter-action@dce6fd18e4e2f1f9160041ef1d1949010143672a
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Compilar
+        working-directory: app
+        run: flutter build windows --release --dart-define=STREAMBEAT_YT_ACCOUNT=false
+      - name: Empaquetar
+        run: ./tools/windows/installer/package.ps1 -Edition ${{ inputs.edition }}
+      - name: Instalar y abrir
+        run: ./tools/windows/installer/smoke-test.ps1 -Edition ${{ inputs.edition }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: StreamBeat-${{ inputs.edition }}-Windows
+          path: out
+
+  playback:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.edition }}
+      - uses: subosito/flutter-action@dce6fd18e4e2f1f9160041ef1d1949010143672a
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      # El servidor no tiene tarjeta de sonido: instala una virtual.
+      - uses: LABSN/sound-ci-helpers@55846af113d30a2e6aa99be178b41a59ea92c759
+      - name: Compilar la prueba de sonido
+        run: flutter build windows --release -t tool/windows_playback_check.dart
+      - name: Comprobar que suena
+        shell: pwsh
+        run: |
+          $report = "$env:RUNNER_TEMP\playback.txt"
+          $env:PLAYBACK_REPORT = $report
+          $app = Start-Process build/windows/x64/runner/Release/flow_music.exe -PassThru
+          $finished = $app.WaitForExit(240000)
+          if (Test-Path $report) { Get-Content $report }
+          if (-not $finished) { $app.Kill(); throw 'La prueba no termino.' }
+          if ($app.ExitCode -ne 0) { throw "La prueba fallo ($($app.ExitCode))." }

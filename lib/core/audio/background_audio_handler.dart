@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart' as ja;
 
 import 'background_time.dart';
+import 'desktop_audio_engine_stub.dart'
+    if (dart.library.io) 'desktop_audio_engine_io.dart';
 import 'flow_player.dart';
 import 'recent_audio_stub.dart' if (dart.library.io) 'recent_audio_io.dart';
 import 'remote_audio_proxy_stub.dart'
@@ -18,6 +20,7 @@ late final FlowAudioHandler flowAudioHandler;
 const networkAudioExtraKey = 'networkAudio';
 
 Future<FlowAudioHandler> initFlowAudioHandler() async {
+  registerDesktopAudioEngine();
   final session = await AudioSession.instance;
   await session.configure(const AudioSessionConfiguration.music());
 

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flow_music/core/utils/app_data_path.dart';
 import 'package:flow_music/features/library/data/downloaded_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flow_music/features/library/data/download_metadata_recovery.dart';
@@ -378,9 +379,8 @@ Future<bool> deleteDownloadedAudio(DownloadedAudio audio) async {
 }
 
 Future<Directory> _downloadsDirectory() async {
-  final documentsDirectory = await getApplicationDocumentsDirectory();
   final downloadsDirectory = Directory(
-    '${documentsDirectory.path}${Platform.pathSeparator}downloads',
+    '${await appDataPath()}${Platform.pathSeparator}downloads',
   );
 
   if (!await downloadsDirectory.exists()) {
