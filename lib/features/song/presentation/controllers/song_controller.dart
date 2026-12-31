@@ -1084,7 +1084,7 @@ class SongController extends ChangeNotifier {
           formatHint: isHls ? VideoFormat.hls : null,
         );
 
-        await nextVideoController.initialize();
+        await _openVideo(nextVideoController);
         if (!_isCurrentPlaybackRequest(generation)) {
           await nextVideoController.dispose();
           return;
@@ -1146,6 +1146,15 @@ class SongController extends ChangeNotifier {
       } catch (audioError) {
         debugPrint('Audio fallback also failed: $audioError');
       }
+    }
+  }
+
+  /// En Windows, un video que no se puede abrir termina de iniciar sin error.
+  /// Aqui falla como en las demas plataformas para pasar al audio.
+  Future<void> _openVideo(VideoPlayerController controller) async {
+    await controller.initialize();
+    if (!controller.value.isInitialized) {
+      throw StateError('El sistema no pudo abrir el video');
     }
   }
 
@@ -1989,7 +1998,7 @@ class SongController extends ChangeNotifier {
       nextVideoController = createLocalVideoController(
         downloadedVideo.filePath,
       );
-      await nextVideoController.initialize();
+      await _openVideo(nextVideoController);
       if (!_isCurrentPlaybackRequest(generation)) {
         await nextVideoController.dispose();
         return;

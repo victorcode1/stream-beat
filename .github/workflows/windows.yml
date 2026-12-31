@@ -68,8 +68,12 @@ jobs:
         run: |
           $report = "$env:RUNNER_TEMP\playback.txt"
           $env:PLAYBACK_REPORT = $report
-          $app = Start-Process build/windows/x64/runner/Release/flow_music.exe -PassThru
+          $app = Start-Process build/windows/x64/runner/Release/flow_music.exe -PassThru `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\salida.txt"
           $finished = $app.WaitForExit(240000)
           if (Test-Path $report) { Get-Content $report }
+          Get-Content "$env:RUNNER_TEMP\salida.txt" -Tail 60
+          Get-CimInstance Win32_VideoController | Format-Table Name, DriverVersion
+          Get-WindowsFeature *Media* | Format-Table Name, InstallState
           if (-not $finished) { $app.Kill(); throw 'La prueba no termino.' }
           if ($app.ExitCode -ne 0) { throw "La prueba fallo ($($app.ExitCode))." }

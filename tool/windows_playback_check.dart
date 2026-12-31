@@ -118,6 +118,7 @@ Future<void> _playsVideo(Future<VideoPlayerController> Function() open) async {
     stepTimeout,
     onTimeout: () => throw StateError('El video no abre'),
   );
+  if (!video.value.isInitialized) throw StateError('Windows no abre el video');
   runApp(
     Directionality(
       textDirection: TextDirection.ltr,
