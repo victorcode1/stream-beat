@@ -5,11 +5,15 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'desktop_audio_engine_stub.dart'
+    if (dart.library.io) 'desktop_audio_engine_io.dart';
+
 late final FlowAudioHandler flowAudioHandler;
 
 const networkAudioExtraKey = 'networkAudio';
 
 Future<FlowAudioHandler> initFlowAudioHandler() async {
+  registerDesktopAudioEngine();
   flowAudioHandler = await AudioService.init(
     builder: FlowAudioHandler.new,
     config: const AudioServiceConfig(

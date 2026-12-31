@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flow_music/core/audio/background_audio_handler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -31,6 +32,8 @@ Future<void> main() async {
   for (final MapEntry(:key, :value) in _streams.entries) {
     await check(key, () => _playsStream(value));
   }
+  await check('Detener y volver a sonar', _stopsAndResumes);
+  await check('Aviso de emisora caida', _reportsDeadStation);
   exit(failed ? 1 : 0);
 }
 
@@ -49,6 +52,22 @@ Future<void> _playsStream(String url) async {
     mimeType: url.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : null,
   );
   await _advances();
+}
+
+Future<void> _stopsAndResumes() async {
+  await flowAudioHandler.stop();
+  await Future<void>.delayed(const Duration(seconds: 1));
+  await flowAudioHandler.play();
+  await _advances();
+}
+
+Future<void> _reportsDeadStation() async {
+  try {
+    await _playsStream('https://icecast.radiofrance.fr/no-existe.mp3');
+  } on PlatformException {
+    return;
+  }
+  throw StateError('Una emisora inexistente no dio error');
 }
 
 /// La posicion solo avanza si el sistema recibe el sonido.

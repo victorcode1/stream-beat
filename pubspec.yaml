@@ -12,6 +12,10 @@ dependencies:
   audioplayers: ^6.0.0
   # Reproduce con ExoPlayer en Android: MediaPlayer no inicia los directos AAC.
   audioplayers_android_exo: ^0.1.4
+  # Reproduce con libmpv en Windows: Media Foundation no abre emisoras HLS.
+  audioplayers_platform_interface: ^7.2.0
+  media_kit: ^1.2.6
+  media_kit_libs_windows_video: ^1.0.11
   crypto: ^3.0.7
   easy_localization: ^3.0.8
   flutter:
@@ -55,7 +59,6 @@ dependencies:
   connectivity_plus: ">=7.3.1 <7.3.2"
 
 dev_dependencies:
-  audioplayers_platform_interface: ^7.2.0
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
