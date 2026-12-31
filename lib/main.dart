@@ -6,6 +6,7 @@ import 'package:flow_music/core/analytics/product_analytics.dart';
 import 'package:flow_music/core/audio/background_audio_handler.dart';
 import 'package:flow_music/core/engagement/review_prompt_coordinator.dart';
 import 'package:flow_music/core/monitoring/sentry_config.dart';
+import 'package:flow_music/core/utils/app_data_path.dart';
 import 'package:flow_music/features/flow_mix/data/flow_mix_feedback_repository.dart';
 import 'package:flow_music/features/history/data/playback_history_repository.dart';
 import 'package:flow_music/features/radio/data/radio_favorites_repository.dart';
@@ -29,7 +30,7 @@ Future<void> _bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
   await initializeDateFormatting();
-  await Hive.initFlutter();
+  await Hive.initFlutter(await appDataPath());
   await Hive.openBox(settingsBoxName);
   unawaited(StationRemovalsRepository.instance.load());
   await Hive.openBox(playbackHistoryBoxName);

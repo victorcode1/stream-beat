@@ -2,6 +2,11 @@
 // Microsoft Visual C++ generated include file.
 // Used by Runner.rc
 //
+// Nombre visible y carpeta de datos (%APPDATA%\APP_COMPANY\APP_NAME).
+// Cambiarlos deja al usuario sin lo que tenia guardado.
+#define APP_COMPANY "Victor Flores"
+#define APP_NAME "StreamBeat Radio"
+
 #define IDI_APP_ICON                    101
 
 // Next default values for new objects
