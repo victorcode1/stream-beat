@@ -16,8 +16,10 @@ case "$edition" in
     pkg="streambeat-radio"
     app_id="com.victorflores.streambeat"
     comment="Emisoras en vivo, mapa mundial y favoritos."
-    # audioplayers enlaza con GStreamer aunque el sonido salga por libmpv.
+    # audioplayers enlaza con GStreamer aunque el sonido salga por libmpv, y
+    # Sentry con curl.
     extra_depends=", libgstreamer1.0-0, libgstreamer-plugins-base1.0-0"
+    extra_depends+=", libcurl4t64 | libcurl4"
     ;;
   *)
     echo "Edición inválida: $edition" >&2

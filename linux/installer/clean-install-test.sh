@@ -8,7 +8,12 @@ check='
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
   apt-get install -y -qq --no-install-recommends /out/*-Linux.deb >/dev/null
-  missing=$(ldd /opt/*/flow_music /opt/*/lib/*.so 2>&1 | grep "not found" || true)
+  missing=$(ldd /opt/*/flow_music 2>&1 | grep "not found" || true)
+  # Los plugins usan las librerias del paquete. La de Java solo la pide jni, que
+  # en Linux no se carga.
+  plugins=$(LD_LIBRARY_PATH=$(echo /opt/*/lib) ldd /opt/*/lib/*.so 2>&1 |
+    grep "not found" | grep -v libjvm || true)
+  missing="$missing$plugins"
   ldconfig -p | grep -q "libmpv\.so" || missing="$missing libmpv"
   [ -z "$missing" ] || { echo "$missing" | sort -u; exit 1; }
 '

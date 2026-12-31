@@ -43,7 +43,7 @@ jobs:
             clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev libstdc++-12-dev \
             libmpv-dev mpv libasound2-dev libpulse-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libcurl4-openssl-dev \
             xvfb openbox scrot pulseaudio dbus-x11
       - name: Compilar
         working-directory: app
@@ -78,7 +78,7 @@ jobs:
             clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev libstdc++-12-dev \
             libmpv-dev mpv libasound2-dev libpulse-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libcurl4-openssl-dev \
             xvfb pulseaudio dbus-x11
       - name: Compilar la prueba de sonido
         run: flutter build linux --release -t tool/linux_playback_check.dart
