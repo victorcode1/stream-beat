@@ -9,12 +9,15 @@ case "$edition" in
     pkg="streambeat-music"
     app_id="com.victorflores.streambeatmusic"
     comment="Búsqueda y reproducción de música, además de radio en vivo."
+    extra_depends=""
     ;;
   radio)
     name="StreamBeat Radio"
     pkg="streambeat-radio"
     app_id="com.victorflores.streambeat"
     comment="Emisoras en vivo, mapa mundial y favoritos."
+    # audioplayers enlaza con GStreamer aunque el sonido salga por libmpv.
+    extra_depends=", libgstreamer1.0-0, libgstreamer-plugins-base1.0-0"
     ;;
   *)
     echo "Edición inválida: $edition" >&2
@@ -76,7 +79,7 @@ Section: sound
 Priority: optional
 Architecture: amd64
 Maintainer: Victor Flores <victorcode1@users.noreply.github.com>
-Depends: libgtk-3-0t64 | libgtk-3-0, libmpv2 | libmpv1, libasound2t64 | libasound2, libpulse0, xdg-utils
+Depends: libgtk-3-0t64 | libgtk-3-0, libmpv2 | libmpv1, libasound2t64 | libasound2, libpulse0, xdg-utils$extra_depends
 Description: $name
  $comment
 EOF
