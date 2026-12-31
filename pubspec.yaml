@@ -9,8 +9,9 @@ environment:
 dependencies:
   speech_to_text: 7.4.0
   just_audio: ^0.10.6
-  # just_audio y video_player no traen motor para Windows: estos lo agregan.
+  # just_audio y video_player no traen motor para Windows ni Linux: estos lo agregan.
   just_audio_media_kit: ^2.1.0
+  media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_video: ^1.0.11
   video_player_win: ^3.3.2
   audio_session: ^0.2.2

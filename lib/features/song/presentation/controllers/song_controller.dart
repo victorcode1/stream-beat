@@ -61,6 +61,7 @@ bool get _prefersMuxedStream =>
     (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux ||
         defaultTargetPlatform == TargetPlatform.android);
 
 bool get _isApplePlatform =>
@@ -68,11 +69,14 @@ bool get _isApplePlatform =>
     (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS);
 
-/// AVPlayer y el motor de Windows abren las canciones por el proxy local, que
-/// pide a YouTube los tramos con las cabeceras y tamanos que acepta.
+/// AVPlayer y el motor de escritorio (Windows y Linux) abren las canciones por
+/// el proxy local, que pide a YouTube los tramos con las cabeceras y tamanos
+/// que acepta.
 bool get _usesAudioProxy =>
     _isApplePlatform ||
-    (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows);
+    (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux));
 
 class _PipedStreamInfo {
   const _PipedStreamInfo({

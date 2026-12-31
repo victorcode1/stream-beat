@@ -1,0 +1,102 @@
+# Compila, prueba y empaqueta StreamBeat para Linux (.deb). Solo se lanza a
+# mano (o desde el skill de deploy) y no publica nada: deja el paquete como
+# artefacto.
+name: Linux
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: Rama que se compila
+        type: choice
+        options: [main, radio]
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.4
+
+jobs:
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.edition }}
+          path: app
+      # El empaquetador y sus pruebas viven en main y sirven a las dos ramas.
+      - uses: actions/checkout@v7
+        with:
+          path: tools
+          sparse-checkout: linux/installer
+      - uses: subosito/flutter-action@dce6fd18e4e2f1f9160041ef1d1949010143672a
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Instalar dependencias de compilacion y prueba
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libmpv-dev mpv libasound2-dev libpulse-dev \
+            xvfb openbox scrot pulseaudio dbus-x11
+      - name: Compilar
+        working-directory: app
+        run: flutter build linux --release --dart-define=STREAMBEAT_YT_ACCOUNT=false
+      - name: Empaquetar (.deb)
+        run: bash ./tools/linux/installer/package.sh ${{ inputs.edition }}
+      - name: Instalar, abrir y capturar
+        run: bash ./tools/linux/installer/smoke-test.sh ${{ inputs.edition }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: StreamBeat-${{ inputs.edition }}-Linux
+          path: out
+
+  playback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.edition }}
+      - uses: subosito/flutter-action@dce6fd18e4e2f1f9160041ef1d1949010143672a
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Instalar dependencias de audio y compilacion
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libmpv-dev mpv libasound2-dev libpulse-dev \
+            xvfb pulseaudio dbus-x11
+      - name: Compilar la prueba de sonido
+        run: flutter build linux --release -t tool/linux_playback_check.dart
+      - name: Comprobar que suena
+        run: |
+          export PLAYBACK_REPORT="$RUNNER_TEMP/playback.txt"
+          rm -f "$PLAYBACK_REPORT"
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink sink_name=dummy sink_properties=device.description=Dummy >/dev/null 2>&1 || true
+          pactl set-default-sink dummy >/dev/null 2>&1 || true
+          set +e
+          timeout 240 xvfb-run -a build/linux/x64/release/bundle/flow_music
+          code=$?
+          set -e
+          if [[ -f "$PLAYBACK_REPORT" ]]; then
+            cat "$PLAYBACK_REPORT"
+          fi
+          if [[ $code -eq 124 ]]; then
+            echo "La prueba no termino." >&2
+            exit 1
+          fi
+          if [[ $code -ne 0 ]]; then
+            echo "La prueba fallo ($code)." >&2
+            exit 1
+          fi
