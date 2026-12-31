@@ -1,11 +1,12 @@
+import { DirectDownloads } from "@/components/direct-downloads";
 import { DownloadOptions } from "@/components/download-options";
 import { PhoneScreenshot } from "@/components/phone-screenshot";
 import { Faq } from "@/components/faq";
 import { pageMetadata } from "@/lib/metadata";
 import { site } from "@/lib/site";
 export const metadata = pageMetadata(
-  "Descargar para macOS, iPhone, iPad y Android",
-  "Descarga los instaladores DMG de StreamBeat Radio y StreamBeat Music para Mac, o instala la edición de radio desde App Store o Google Play.",
+  "Descargar para Windows, macOS, iPhone, iPad y Android",
+  "Descarga los instaladores de StreamBeat Radio y StreamBeat Music para Windows y Mac, o instala la edición de radio desde App Store o Google Play.",
   "/descargar",
 );
 export default function DownloadPage() {
@@ -48,31 +49,20 @@ export default function DownloadPage() {
           priority
         />
       </section>
-      <section
-        className="container mac-downloads"
+      <DirectDownloads
+        id="windows"
+        title="Descarga directa para Windows"
+        instructions="Windows 10 (1809) o posterior, de 64 bits. Abre el instalador y sigue los pasos; no pide permisos de administrador. Si Windows avisa de que no reconoce la app, elige «Más información» y luego «Ejecutar de todas formas»."
+        fileType=".exe"
+        editions={site.windowsDownloads}
+      />
+      <DirectDownloads
         id="macos"
-        aria-labelledby="mac-download-title"
-      >
-        <h2 id="mac-download-title">Descarga directa para Mac</h2>
-        <p>
-          macOS 12 o posterior. Compatible con Apple Silicon e Intel. Abre el
-          DMG y arrastra la app a Aplicaciones.
-        </p>
-        <div className="mac-download-grid">
-          {site.macDownloads.map((edition) => (
-            <article key={edition.branch}>
-              <h3>{edition.name}</h3>
-              <p>{edition.description}</p>
-              <p>
-                Rama <code>{edition.branch}</code> · Versión {edition.version}
-              </p>
-              <a className="button button-small" href={edition.url}>
-                Descargar {edition.name} (.dmg)
-              </a>
-            </article>
-          ))}
-        </div>
-      </section>
+        title="Descarga directa para Mac"
+        instructions="macOS 12 o posterior. Compatible con Apple Silicon e Intel. Abre el DMG y arrastra la app a Aplicaciones."
+        fileType=".dmg"
+        editions={site.macDownloads}
+      />
       <Faq />
     </>
   );

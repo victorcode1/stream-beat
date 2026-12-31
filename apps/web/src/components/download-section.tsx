@@ -11,6 +11,8 @@ export function DownloadSection() {
         <h2 id="download-title">Dale play a otro lugar.</h2>
         <p>Instala StreamBeat y empieza a explorar. Sin crear una cuenta.</p>
         <p>
+          <Link href="/descargar#windows">Descargar para Windows</Link>
+          {" · "}
           <Link href="/descargar#macos">Descargar para Mac</Link>
         </p>
       </div>

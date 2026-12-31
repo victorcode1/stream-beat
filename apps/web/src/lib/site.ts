@@ -22,10 +22,27 @@ export const site = {
     {
       name: "StreamBeat Music",
       branch: "main",
-      version: "0.1.4 (18)",
+      version: "0.1.5 (19)",
       description:
         "Búsqueda y reproducción de música, además de radio en vivo.",
-      url: "https://github.com/victorcode1/stream-beat/releases/download/music-macos-v0.1.4-18/StreamBeat-Music-0.1.4-18-macOS.dmg",
+      url: "https://github.com/victorcode1/stream-beat/releases/download/music-macos-v0.1.5-19/StreamBeat-Music-0.1.5-19-macOS.dmg",
+    },
+  ],
+  windowsDownloads: [
+    {
+      name: "StreamBeat Radio",
+      branch: "radio",
+      version: "1.1.28 (41)",
+      description: "Emisoras en vivo, mapa mundial y favoritos.",
+      url: "https://github.com/victorcode1/stream-beat/releases/download/radio-windows-v1.1.28-41/StreamBeat-Radio-1.1.28-41-Windows.exe",
+    },
+    {
+      name: "StreamBeat Music",
+      branch: "main",
+      version: "0.1.6 (20)",
+      description:
+        "Búsqueda y reproducción de música, además de radio en vivo.",
+      url: "https://github.com/victorcode1/stream-beat/releases/download/music-windows-v0.1.6-20/StreamBeat-Music-0.1.6-20-Windows.exe",
     },
   ],
   privacy: "https://victorcode1.github.io/stream-beat/privacy/",
