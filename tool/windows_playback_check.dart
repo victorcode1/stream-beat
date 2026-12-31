@@ -39,7 +39,8 @@ Future<void> main() async {
   for (final MapEntry(:key, :value) in _streams.entries) {
     await check(key, () => _playsStream(value));
   }
-  await check('Video MP4', _playsVideo);
+  await check('Video de internet', () => _playsVideo(_openRemoteVideo));
+  await check('Video descargado', () => _playsVideo(_openLocalVideo));
   await check('Cancion de YouTube', _playsSong, required: false);
   exit(failed ? 1 : 0);
 }
@@ -93,15 +94,42 @@ Future<void> _advances({Duration from = Duration.zero}) {
   );
 }
 
-Future<void> _playsVideo() async {
-  final video = VideoPlayerController.networkUrl(
-    Uri.parse(
-      'https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4',
+final _videoUrl = Uri.parse(
+  'https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4',
+);
+
+Future<VideoPlayerController> _openRemoteVideo() async =>
+    VideoPlayerController.networkUrl(_videoUrl);
+
+Future<VideoPlayerController> _openLocalVideo() async {
+  final client = HttpClient();
+  final response = await (await client.getUrl(_videoUrl)).close();
+  final file = File('${Directory.systemTemp.path}/streambeat_prueba.mp4');
+  await response.pipe(file.openWrite());
+  client.close();
+  return VideoPlayerController.file(file);
+}
+
+/// Dice en que paso se quedo para distinguir abrir de reproducir.
+Future<void> _playsVideo(Future<VideoPlayerController> Function() open) async {
+  const stepTimeout = Duration(seconds: 15);
+  final video = await open();
+  await video.initialize().timeout(
+    stepTimeout,
+    onTimeout: () => throw StateError('El video no abre'),
+  );
+  runApp(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: ProviderScope(child: VideoPlayer(video)),
     ),
   );
-  await video.initialize();
   await video.play();
+  final elapsed = Stopwatch()..start();
   while ((await video.position ?? Duration.zero) < const Duration(seconds: 1)) {
+    if (elapsed.elapsed > stepTimeout) {
+      throw StateError('El video abre pero no avanza: ${video.value}');
+    }
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }
   await video.dispose();
