@@ -3,11 +3,14 @@ import 'package:path_provider/path_provider.dart';
 
 /// Carpeta donde la app guarda sus datos.
 ///
-/// En Windows los documentos son la carpeta personal del usuario, compartida
-/// con StreamBeat Music: ahi se usa la de datos propia de cada app.
+/// En Windows y Linux los documentos son una carpeta compartida con StreamBeat
+/// Music: ahi se usa la de datos propia de cada app.
 Future<String> appDataPath() async {
   if (kIsWeb) return '';
-  final directory = defaultTargetPlatform == TargetPlatform.windows
+  final isSharedDocuments =
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux;
+  final directory = isSharedDocuments
       ? await getApplicationSupportDirectory()
       : await getApplicationDocumentsDirectory();
   return directory.path;

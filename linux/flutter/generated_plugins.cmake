@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   audioplayers_linux
   flutter_timezone
+  media_kit_libs_linux
   sentry_flutter
   url_launcher_linux
 )

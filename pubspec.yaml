@@ -15,6 +15,7 @@ dependencies:
   # Reproduce con libmpv en Windows: Media Foundation no abre emisoras HLS.
   audioplayers_platform_interface: ^7.2.0
   media_kit: ^1.2.6
+  media_kit_libs_linux: ^1.2.1
   media_kit_libs_windows_video: ^1.0.11
   crypto: ^3.0.7
   easy_localization: ^3.0.8
